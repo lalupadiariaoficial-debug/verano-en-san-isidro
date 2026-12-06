@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Verano" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+    <color name="bg">#0D1117</color>
+    <color name="terra">#C2562A</color>
+</resources>

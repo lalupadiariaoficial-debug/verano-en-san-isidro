@@ -1,0 +1,65 @@
+plugins {
+    id 'com.android.application'
+}
+
+// El número de versión sube solo en cada compilación de GitHub Actions.
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+def repo = System.getenv('GITHUB_REPOSITORY') ?: 'lalupadiariaoficial-debug/verano-en-san-isidro'
+
+android {
+    namespace 'com.verano.sanisidro'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.verano.sanisidro'
+        minSdk 24
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.${runNumber}"
+        buildConfigField 'String', 'GITHUB_REPO', "\"${repo}\""
+    }
+
+    signingConfigs {
+        release {
+            // Llave fija: todas las versiones deben firmarse igual para poder actualizar encima.
+            // Si existen los secretos KEYSTORE_*, se usan en lugar de la llave del repositorio.
+            def ksFile = System.getenv('KEYSTORE_FILE') ?: "${rootDir}/keystore/verano.jks"
+            storeFile file(ksFile)
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'verano-sanisidro'
+            keyAlias System.getenv('KEY_ALIAS') ?: 'verano'
+            keyPassword System.getenv('KEY_PASSWORD') ?: 'verano-sanisidro'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    lint { checkReleaseBuilds false; abortOnError false }
+
+    sourceSets {
+        main { assets.srcDirs = ["${rootDir}/../www-assets"] }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Copia el juego (carpeta www) dentro del APK en cada compilación.
+tasks.register('copyWeb', Copy) {
+    from "${rootDir}/../www"
+    into "${rootDir}/../www-assets/www"
+}
+preBuild.dependsOn copyWeb
+
+// Sin dependencias externas: la app sólo usa el WebView del sistema.

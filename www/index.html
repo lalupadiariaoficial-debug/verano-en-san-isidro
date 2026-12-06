@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verano en San Isidro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: quiet, sun-bleached, grown-up; a game HUD that stays out of the way of the world.
+IDEA: the grandfather's workshop notebook and a gas-station road map; menus feel like paper and enamel signs.
+PICTURE: the 3D valley itself fills the screen; the title card sits over a slow dusk flyover of the plaza.
+COLOUR and TYPE: dusk terracotta #c2562a, deep road blue #16263a, paper #efe6cf; Barlow Condensed for HUD, Kalam for handwritten notes.
+LAYOUT: HUD hugs corners (clock top-right, needs bottom-left, dash bottom-right), prompt under the crosshair.
+*/
+:root{color-scheme:dark;--ink:#f4efe4;--paper:#efe6cf;--pink:#2a2418;--terra:#c2562a;--blue:#16263a;--panel:rgba(14,16,18,.55)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:600 17px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em;min-height:44px;padding:10px 18px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
+button:hover{background:rgba(255,255,255,.16)}
+button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+button.primary{background:var(--terra);border-color:#e07a4a;color:#fff}
+button.primary:hover{background:#d46634}
+button:disabled{opacity:.4;cursor:default}
+[hidden]{display:none!important}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;font-family:"Barlow Condensed",sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.7);transition:opacity .3s}
+#hud.dim{opacity:.35}
+#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#prompt{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);max-width:min(90vw,720px);text-align:center;font-size:19px;font-weight:600;padding:6px 14px;border-radius:5px;background:rgba(10,12,14,.5);transition:opacity .15s}
+#held{position:absolute;right:24px;bottom:150px;font-size:18px;color:#ffe2a8}
+#toasts{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(92vw,640px)}
+.toast{background:rgba(18,20,22,.78);border-left:3px solid var(--terra);padding:8px 14px;border-radius:4px;font-size:18px;font-weight:500;transition:opacity .7s,transform .7s}
+.toast.out{opacity:0;transform:translateY(-8px)}
+#topR{position:absolute;top:16px;right:22px;text-align:right}
+#clock{font-size:40px;font-weight:700;line-height:1}
+#day{font-size:17px;opacity:.85}
+#money{font-size:26px;font-weight:700;color:#cfe9a4}
+#needs{position:absolute;left:22px;bottom:22px;display:grid;gap:7px;width:200px}
+.need{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.need .bar{height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
+.need .bar i{display:block;height:100%;background:#e8e2cf;transition:width .4s}
+.need.low{color:#ff8a6a}.need.low .bar i{background:#ff6a4a}
+#toolbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:8px}
+#toolbar span{padding:6px 12px;border-radius:5px;background:var(--panel);font-size:16px;font-weight:600;border:1px solid transparent}
+#toolbar span.on{border-color:#ffd27a;color:#ffd27a}
+#toolbar span.off{opacity:.35}
+#dash{position:absolute;right:22px;bottom:22px;width:280px;background:var(--panel);border-radius:10px;padding:12px 16px;backdrop-filter:blur(4px)}
+#dash .row{display:flex;justify-content:space-between;align-items:baseline}
+#spd{font-size:54px;font-weight:700;line-height:1}
+#dash small{font-size:15px;opacity:.75}
+#gear{font-size:40px;font-weight:700;color:#ffd27a}
+#rpmBar{height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin:8px 0;overflow:hidden}
+#rpm{display:block;height:100%;background:linear-gradient(90deg,#9fd37a,#ffd27a 70%,#ff5a3a)}
+#dash .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:16px;font-weight:600}
+#dash .g3 b{display:block;font-size:12px;opacity:.65;font-weight:600}
+#ind{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+#ind i{font-style:normal;font-size:13px;font-weight:700;padding:2px 6px;border-radius:3px;background:rgba(255,255,255,.12)}
+#ind i.on{background:#3a6a3a}#ind i.red{background:#a8281a}#ind i.amb{background:#a8781a}
+#fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s;pointer-events:none}
+#fade.on{opacity:1}
+
+/* screens */
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:16px}
+#start{background:linear-gradient(180deg,rgba(10,14,22,.15),rgba(10,14,22,.75) 70%);align-content:end;justify-items:start;padding:clamp(20px,5vw,72px)}
+#start h1{font:700 clamp(46px,8vw,96px)/.95 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.01em;text-shadow:0 3px 18px rgba(0,0,0,.5)}
+#start h1 span{display:block;font-size:.42em;font-weight:600;color:#ffcf9a;letter-spacing:.04em}
+#start p.lead{max-width:56ch;font-size:18px;opacity:.9;margin:14px 0 22px}
+#updBox{margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:16px}#updBox small{opacity:.75}
+#menuBtns{display:flex;gap:10px;flex-wrap:wrap}
+#loading{width:min(420px,80vw)}
+#loadTrack{height:6px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
+#loadBar{display:block;height:100%;width:0;background:var(--terra);transition:width .3s}
+#loadText{margin-top:8px;font-family:"Barlow Condensed";font-size:17px;opacity:.85}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px;font-size:15px;margin-top:20px;max-width:900px;opacity:.85}
+.keys kbd,.ctrl kbd{font:600 13px "Barlow Condensed";background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-bottom-width:2px;border-radius:4px;padding:1px 6px;margin-right:6px}
+#pause{background:rgba(8,10,14,.6);backdrop-filter:blur(3px)}
+#pause .card,#modal .card{background:#1a1e22;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:24px;width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#pause h2,#modal h2{font:700 32px/1.05 "Barlow Condensed";margin:0 0 14px}
+#pause .card{display:grid;gap:10px}
+#modal{background:rgba(8,10,14,.5)}
+#modal .card{width:min(620px,94vw)}
+#mBody p{margin:0 0 10px}
+#mBody .sub{opacity:.8;font-size:15px}
+#mBody .warn{color:#ffb27a}
+.mBtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.shop{display:grid;gap:4px;max-height:52vh;overflow:auto;padding-right:4px}
+.srow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.04)}
+.srow.mod .nm{color:#ffd27a}
+.srow .pr{font-family:"Barlow Condensed";font-size:17px;white-space:nowrap;text-align:right}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{min-height:34px;width:34px;padding:0}
+.qty b{width:18px;text-align:center}
+.total{text-align:right;font-size:18px;margin-top:8px}
+ul.jobs{margin:6px 0;padding-left:20px}
+ul.jobs b{color:#cfe9a4}
+
+/* notebook */
+#notes,#mapScr{background:rgba(8,10,14,.55)}
+.paper{background:var(--paper);color:var(--pink);border-radius:4px;padding:22px 26px;width:min(980px,96vw);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);background-image:repeating-linear-gradient(transparent 0 27px,rgba(40,80,140,.13) 27px 28px)}
+.paper h3{font:700 30px "Barlow Condensed";margin:0 0 6px}
+.paper h4{font:700 19px "Barlow Condensed";margin:14px 0 4px;color:#7a2a12}
+.paper .hand,.paper li{font-family:Kalam,cursive;font-size:16px}
+.paper .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.paper .tabs button{color:var(--pink);background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.2)}
+.paper .tabs button.on{background:var(--pink);color:var(--paper)}
+.paper button{color:var(--pink);border-color:rgba(0,0,0,.25)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:20px}
+table.chk{width:100%;border-collapse:collapse;font-size:15px}
+table.chk td{padding:3px 6px;border-bottom:1px dashed rgba(0,0,0,.15)}
+table.chk td:last-child{text-align:right;font-family:"Barlow Condensed";font-weight:700;white-space:nowrap}
+.ok{color:#2d6a2d}.bad{color:#b22a12}.warn{color:#b07012}
+.manual ol li{margin-bottom:6px}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 20px;font-size:15px}
+.ctrl kbd{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.3);color:var(--pink)}
+#map{border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#d8cfae;max-width:96vw}
+.mapWrap{display:grid;gap:10px;justify-items:center}
+.close{position:sticky;top:0;float:right}
+/* controles táctiles */
+#touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;font-family:"Barlow Condensed",sans-serif}
+#tLook{position:absolute;inset:0}
+#tJoy{position:absolute;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,14,.25);left:120px;top:calc(100% - 130px);pointer-events:none;opacity:.55;transition:opacity .15s}
+#tJoy.on{opacity:1}
+#tJoy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#touch button{min-height:0;padding:0;border-radius:50%;background:rgba(14,16,18,.5);border:1.5px solid rgba(255,255,255,.4);color:#fff;font:600 14px/1.05 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.7);touch-action:none;-webkit-tap-highlight-color:transparent}
+#touch button.press,#touch button.on{background:rgba(255,210,122,.45);border-color:#ffd27a}
+.tTop{position:absolute;left:12px;top:10px;display:flex;gap:8px}
+.tTop button{width:auto!important;height:40px!important;border-radius:20px!important;padding:0 14px!important}
+.tPad{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,58px);grid-auto-rows:58px;gap:8px}
+.tPad .big{grid-row:3/span 2;grid-column:1/span 2}.tPad .big:last-child{grid-column:3/span 2}.tPad[data-m=moto] .big{grid-row:2/span 2}
+.tPad button{width:58px;height:58px;font-size:13px!important}
+.tPad button.big{width:124px;height:124px;font-size:20px!important;background:rgba(194,86,42,.55);border-color:#e07a4a}
+.tPad button.big.alt{background:rgba(22,38,58,.6);border-color:#8fb0d8}
+body.touch #needs{left:12px;top:60px;bottom:auto;width:130px;gap:3px}
+body.touch .need{grid-template-columns:48px 1fr;font-size:12px}
+body.touch #cross{width:6px;height:6px;margin:-3px}
+body.touch #prompt{font-size:16px;top:calc(50% + 20px)}
+body.touch #toolbar{bottom:12px}
+body.touch #toolbar span{padding:10px 14px;pointer-events:auto}
+body.touch #held{right:auto;left:50%;transform:translateX(-50%);bottom:62px}
+body.touch #dash{right:auto;left:50%;transform:translateX(-50%);bottom:10px;width:230px;padding:8px 12px}
+body.touch #spd{font-size:34px}body.touch #gear{font-size:28px}
+body.touch #clock{font-size:28px}body.touch #money{font-size:20px}
+body.touch #toasts{top:58px;width:min(60vw,560px)}
+body.touch .toast{font-size:15px;padding:6px 10px}
+body.touch .keys{display:none}
+.touchHint{display:none;margin-top:16px;font-size:15px;opacity:.85;max-width:56ch}
+body.touch .touchHint{display:block}
+body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
+#rotate{display:none;position:fixed;inset:0;background:#0d1117;place-items:center;text-align:center;padding:24px;z-index:5}
+#rotate p{font:600 22px/1.3 "Barlow Condensed";margin:0 0 16px}
+@media (orientation:portrait){body.touch:not(.rotOk) #rotate{display:grid}}
+@media (max-height:420px){.tPad{grid-template-columns:repeat(4,50px);grid-auto-rows:50px;gap:6px}.tPad button{width:50px;height:50px;font-size:13px}.tPad button.big{width:106px;height:106px;font-size:18px!important}body.touch #needs{top:56px;width:120px}}
+@media(max-height:500px){#start h1{font-size:46px}#start h1 span{font-size:19px}#start p.lead{display:none}#start{padding:20px 28px}}
+@media(max-width:600px){#needs{width:160px}#dash{width:220px}#spd{font-size:40px}#clock{font-size:30px}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="toasts"></div>
+  <div id="topR"><div id="clock">09:30</div><div id="day">Día 1</div><div id="money">$0</div></div>
+  <div id="needs">
+    <div class="need"><span>Hambre</span><span class="bar"><i id="n_hunger"></i></span></div>
+    <div class="need"><span>Sed</span><span class="bar"><i id="n_thirst"></i></span></div>
+    <div class="need"><span>Energía</span><span class="bar"><i id="n_energy"></i></span></div>
+    <div class="need"><span>Salud</span><span class="bar"><i id="n_health"></i></span></div>
+  </div>
+  <div id="toolbar"><span data-t="hands">1 · Manos</span><span data-t="wrench">2 · Llave</span><span data-t="axe">3 · Hacha</span></div>
+  <div id="held"></div>
+  <div id="dash" hidden>
+    <div class="row"><div><span id="spd">0</span> <small>km/h</small></div><div id="gear">N</div></div>
+    <div id="rpmBar"><i id="rpm"></i></div>
+    <div class="g3"><span><b>GASOLINA</b><span id="fuel">0</span></span><span><b>TEMP.</b><span id="temp">0</span></span><span><b>BATERÍA</b><span id="bat">0</span></span></div>
+    <div id="ind"></div>
+  </div>
+</div>
+<div id="touch" hidden></div>
+<div id="fade"></div>
+<div id="rotate"><div><p>Gira tu teléfono en horizontal para jugar mejor.</p><button id="rotateOk">Jugar así</button></div></div>
+
+<div id="start" class="screen">
+  <div>
+    <h1><span>Un verano arreglando la camioneta del abuelo</span>Verano en San Isidro</h1>
+    <p class="lead">Llegas a la casa de campo de tu abuelo en un pueblo de la sierra. Su vieja pickup está desarmada en la cochera. Encuentra las piezas, atorníllalas una por una, consigue lo que falta y sal a trabajar por el valle.</p>
+    <div id="loading"><div id="loadTrack"><i id="loadBar"></i></div><div id="loadText">Cargando motor gráfico...</div></div>
+    <div id="updBox" hidden></div>
+    <div id="menuBtns" hidden><button id="btnNew" class="primary">Nueva partida</button><button id="btnContinue">Continuar partida</button></div>
+    <p class="touchHint">En teléfono: arrastra en la mitad izquierda para caminar o manejar, y en la derecha para mirar. Los botones de la derecha cambian si vas a pie, en la camioneta o en la moto.</p>
+    <div class="keys">
+      <span><kbd>WASD</kbd>caminar · <kbd>Shift</kbd>correr</span>
+      <span><kbd>E</kbd>tomar / usar / subir</span>
+      <span><kbd>G</kbd>soltar lo que traes</span>
+      <span><kbd>Clic</kbd>instalar · apretar · usar</span>
+      <span><kbd>Clic der.</kbd>aflojar tornillo</span>
+      <span><kbd>1 2 3</kbd>manos · llave · hacha</span>
+      <span><kbd>Tab</kbd>libreta · <kbd>M</kbd>mapa</span>
+      <span><kbd>Esc</kbd>pausa</span>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen" hidden>
+  <div class="card">
+    <h2>Pausa</h2>
+    <button id="btnResume" class="primary">Continuar</button>
+    <button id="btnSave">Guardar partida</button>
+    <button id="btnQuality">Gráficos: alto</button>
+    <button id="btnHelp">Controles</button>
+    <p style="opacity:.7;font-size:14px;margin:4px 0 0">La partida también se guarda al dormir. El guardado vive en este navegador.</p>
+  </div>
+</div>
+
+<div id="modal" class="screen" hidden>
+  <div class="card"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns" class="mBtns"></div></div>
+</div>
+
+<div id="notes" class="screen" hidden>
+  <div class="paper"><button id="btnNotesClose" class="close">Cerrar (Tab)</button><h3>Libreta</h3><div id="notesBody"></div></div>
+</div>
+
+<div id="mapScr" class="screen" hidden>
+  <div class="mapWrap"><canvas id="map" width="800" height="800"></canvas><button id="btnMapClose">Cerrar mapa (M)</button></div>
+</div>
+
+<template id="controlsTpl">
+  <div class="ctrl">
+    <div><h4>A pie</h4>
+      <div><kbd>W A S D</kbd> caminar, <kbd>Shift</kbd> correr</div>
+      <div><kbd>C</kbd> agacharse (para ver debajo de la camioneta)</div>
+      <div><kbd>Espacio</kbd> saltar</div>
+      <div><kbd>E</kbd> tomar objeto / usar / hablar / subir</div>
+      <div><kbd>G</kbd> soltar (en la caja de la camioneta si apuntas ahí)</div>
+      <div><kbd>1</kbd> manos · <kbd>2</kbd> llave · <kbd>3</kbd> hacha</div>
+    </div>
+    <div><h4>Mecánica</h4>
+      <div>Con una pieza en la mano, apunta a su lugar: aparece una silueta verde. <kbd>Clic</kbd> para colocarla.</div>
+      <div>Con la llave (<kbd>2</kbd>): <kbd>Clic</kbd> o <kbd>Rueda ↑</kbd> aprieta, <kbd>Clic der.</kbd> o <kbd>Rueda ↓</kbd> afloja.</div>
+      <div>Para retirar una pieza, afloja todos sus tornillos y presiona <kbd>E</kbd>.</div>
+      <div>Líquidos: apunta al tapón y <b>mantén</b> <kbd>Clic</kbd>.</div>
+    </div>
+    <div><h4>Manejando</h4>
+      <div><kbd>K</kbd> girar la llave (encender sistema)</div>
+      <div><kbd>Q</kbd> mantener para dar marcha</div>
+      <div><kbd>H</kbd> ahogador (motor frío)</div>
+      <div><kbd>W</kbd> acelerar · <kbd>S</kbd> frenar · <kbd>A D</kbd> volante</div>
+      <div><kbd>R</kbd> subir cambio · <kbd>F</kbd> bajar cambio (R, N, 1–4)</div>
+      <div><kbd>Espacio</kbd> freno de mano · <kbd>L</kbd> luces · <kbd>E</kbd> bajar</div>
+    </div>
+    <div><h4>Moto del abuelo</h4>
+      <div>Está afuera de la cochera y ya funciona (caja automática). <kbd>E</kbd> subir / bajar.</div>
+      <div><kbd>W</kbd> acelerar · <kbd>S</kbd> o <kbd>Espacio</kbd> frenar · <kbd>A D</kbd> girar</div>
+      <div><kbd>L</kbd> luces · <kbd>K</kbd> apagar / encender. Tanque de 10 L: cárgala en la gasolinera o con el bidón.</div>
+      <div>Puedes llevar una pieza o caja en la mano mientras manejas.</div>
+    </div>
+    <div><h4>En teléfono</h4>
+      <div>Mitad izquierda: palanca para caminar, acelerar, frenar y girar.</div>
+      <div>Mitad derecha: arrastra para mirar.</div>
+      <div><b>Usar</b> = E · <b>Acción</b> = clic (mantén para verter) · <b>Aflojar</b> = clic derecho · <b>Soltar</b> = G.</div>
+      <div><b>Herram.</b> cambia entre manos, llave y hacha. En la camioneta: <b>Marcha</b> (mantén), <b>Llave</b>, <b>Ahogador</b> y cambios.</div>
+    </div>
+    <div><h4>Vida diaria</h4>
+      <div>Come y bebe: <kbd>Clic</kbd> con la comida en la mano.</div>
+      <div>Duerme en tu cama para recuperar energía (y guardar).</div>
+      <div><kbd>M</kbd> mapa · <kbd>Tab</kbd> libreta con pendientes y manual.</div>
+    </div>
+  </div>
+</template>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
