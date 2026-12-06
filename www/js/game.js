@@ -1955,7 +1955,7 @@ export class Game {
       <li><b>Enfriamiento y clima:</b> radiador a la izquierda, mangueras, alternador y compresor del clima abajo, luego la banda serpentina. El equipo de clima va arriba del motor.</li>
       <li><b>Líquidos:</b> 8 L de aceite (tapón amarillo del bloque), 10 L de anticongelante (tapón del radiador) y diésel en la gasolinera (tanque del lado izquierdo).</li>
       <li><b>Llantas:</b> 4 llantas de 6 birlos. Con el bloque puesto se pueden quitar y poner; quita los bloques para manejar.</li>
-      <li><b>Puerta:</b> una sola, adelante del lado derecho, con 4 tornillos en la bisagra. Sale hacia afuera y se dobla hacia atrás con el botón verde del tablero (X).</li>
+      <li><b>Puerta:</b> una sola, adelante del lado derecho, con 4 tornillos en la bisagra. Sale hacia afuera y se recorre hacia atrás con el botón verde del tablero (X).</li>
       <li><b>Adentro:</b> sube por una puerta abierta y camina por el pasillo. Siéntate al volante (E). Solo te puedes levantar estando parado: si te levantas andando, frena solo.</li>
       <li><b>Viajes:</b> te llaman por teléfono (N). Recoge al grupo en la marca, abre la puerta para que suban y llévalos a sus paradas. Pagan más si llegas a tiempo, con el clima fresco (V) y sin ir con la puerta abierta.</li></ol>
       <p class="hand">Todo tornillo flojo se puede caer con el camino. ¡Aprieta todo!</p></div>`;

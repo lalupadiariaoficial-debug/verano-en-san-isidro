@@ -454,10 +454,11 @@ export class Bus {
     this.doorAmt += ((this.doorsOpen ? 1 : 0) - this.doorAmt) * Math.min(1, dt * 4);
     for (const s of this.host.slots) if (s.door !== undefined && s.item) {
       const lf = s.item.mesh.userData.leaf; if (!lf) continue;
-      // primero sale hacia afuera y luego gira sobre la bisagra de atrás hasta quedar pegada al costado
-      const a = this.doorAmt, k = a * a * (3 - 2 * a);
-      lf.position.x = -0.16 * Math.min(1, a * 2.5);
-      lf.rotation.y = -2.95 * k;
+      // puerta corrediza: primero sale hacia afuera y luego se recorre hacia atrás, siempre derecha
+      const a = this.doorAmt, out = Math.min(1, a / 0.3), t = clamp((a - 0.25) / 0.75, 0, 1), k = t * t * (3 - 2 * t);
+      lf.rotation.y = 0;
+      lf.position.x = -0.17 * out;
+      lf.position.z = -0.53 - 1.08 * k;
     }
     let throttle = 0, brake = 0, steerIn = 0;
     if (driving) {

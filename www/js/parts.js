@@ -310,7 +310,7 @@ export const DEFS = {
     build: () => { const g = grp(mesh(box(0.12, 0.08, 6.0), M.yellow, 0.8, 0, 0), mesh(box(0.12, 0.08, 6.0), M.yellow, -0.8, 0, 0)); for (const s of [-1, 1]) for (const t of [-2.6, 2.6]) g.add(mesh(cyl(0.14, 0.14, 0.18, 14), M.rubber, s * 0.8, 0.12, t)); return g; },
   },
   b_puerta: {
-    name: 'Puerta del autobús (abre hacia afuera)', kind: 'b_puerta', bus: true, price: 3400, size: [0.12, 2.6, 1.12],
+    name: 'Puerta corrediza del autobús', kind: 'b_puerta', bus: true, price: 3400, size: [0.12, 2.6, 1.12],
     bolts: [b(-0.07, 1.1, -0.5, NX), b(-0.07, 0.4, -0.5, NX), b(-0.07, -0.4, -0.5, NX), b(-0.07, -1.1, -0.5, NX)],
     build: () => {
       // una hoja con vidrio grande arriba y lámina abajo; gira sobre la bisagra de atrás (z -0.53)
