@@ -11,13 +11,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 export const BUS_PRICE = 8000;
 // minutos de juego por segundo real (igual que en game.js)
 const TR = 1 / 3;
-export const BUS_SHOP = ['b_empaque', 'b_culata', 'b_inyector', 'b_turbo', 'b_radiador', 'b_mangueras', 'b_alternador', 'b_compresor', 'b_banda', 'b_marcha', 'b_filtro_diesel', 'b_clima', 'b_llanta', 'b_puerta', 'b_susp_serie',
+export const BUS_SHOP = ['b_empaque', 'b_culata', 'b_inyector', 'b_turbo', 'b_radiador', 'b_mangueras', 'b_alternador', 'b_compresor', 'b_banda', 'b_marcha', 'b_filtro_diesel', 'b_clima', 'b_valv_puerta', 'b_fusibles', 'b_llanta', 'b_puerta', 'b_susp_serie',
   'b_turbo_dep', 'b_clima_pro', 'b_llanta_dep', 'b_susp_aire', 'b_asientos'];
 const CALLERS = ['Doña Chela', 'Don Pancho', 'La maestra Lucía', 'El padre Tomás', 'Don Goyo', 'Doña Rosa', 'La familia Martínez', 'El comisariado ejidal', 'Doña Toña', 'La señora Inés', 'El equipo de fútbol', 'Las señoras del rosario', 'Don Chencho', 'La familia Ramírez'];
 const REASONS = ['van a una boda', 'van a misa', 'regresan del mercado', 'van a un bautizo', 'van a trabajar', 'van al partido', 'van a visitar a la familia', 'van a unos XV años', 'regresan de la escuela', 'van al doctor', 'van a la feria'];
 const BUS_SLOT_NAMES = {
   b_empaque: 'Empaque de culata', b_culata: 'Culata diésel', b_turbo: 'Turbo', b_radiador: 'Radiador', b_mangueras: 'Mangueras del radiador', b_alternador: 'Alternador', b_compresor: 'Compresor del clima',
-  b_banda: 'Banda serpentina', b_marcha: 'Marcha', bateria: 'Batería', b_filtro_diesel: 'Filtro de diésel', filtro_aceite: 'Filtro de aceite', b_clima: 'Equipo de clima', puerta1: 'Puerta', b_susp: 'Suspensión',
+  b_banda: 'Banda serpentina', b_marcha: 'Marcha', bateria: 'Batería', b_filtro_diesel: 'Filtro de diésel', filtro_aceite: 'Filtro de aceite', b_clima: 'Equipo de clima', puerta1: 'Puerta', b_susp: 'Suspensión', b_valv_puerta: 'Válvula de la puerta (frente)', b_fusibles: 'Caja de fusibles (frente)',
 };
 
 export const BusGame = {
@@ -30,7 +30,7 @@ export const BusGame = {
     B.fluids = { oil: 0, coolant: 0, fuel: 0 };
     Object.assign(B.eng, { running: false, rpm: 0, temp: 24, gear: 1, auto: 1, block: 100, seized: false });
     B.blocks = [true, true, true, true];
-    B.doorsOpen = false; B.doorAmt = 0; B.ac = false; B.setLux(false); B.setPaint('#ddd6c3'); B.host.hoodOpen = false;
+    B.doorsOpen = false; B.doorAmt = 0; B.ac = false; B.setLux(false); B.setPaint('#ddd6c3'); B.host.hoodOpen = false; B.host.frontOpen = false; B.locked = false;
     B.handbrake = true; B.lights = false; B.ignition = false; B.cabinT = 32;
     const inst = (slot, id, tight) => { const it = this.items.create(id); H.install(H.slot(slot), it); it.bolts.fill(tight); updateBoltVisual(it); };
     inst('b_susp', 'b_susp_serie', BOLT_MAX);
@@ -57,7 +57,7 @@ export const BusGame = {
       this.modal('Don Fermín', '<p>"¿Qué tal quedó el autobús? Las refacciones para él las consigues en El Pistón o por teléfono. ¡Que te vaya bien con los viajes!"</p>', [{ label: 'Gracias' }]);
       return;
     }
-    this.modal('Don Fermín · Corralón El Fierro', `<p>"¿Te interesa el autobús? Era de la ruta a San Isidro: moderno, motor diésel atrás, con clima y todo. Pero lleva años parado y está desarmado: no tiene llantas, le faltan inyectores, la batería, la marcha, el compresor y el equipo del clima..."</p>
+    this.modal('Don Fermín · Corralón El Fierro', `<p>"¿Te interesa el autobús? Era de la ruta a San Isidro: moderno, motor diésel atrás, con clima y todo. Pero lleva años parado y está desarmado: no tiene llantas, le faltan inyectores, la batería, la marcha, el compresor, el equipo del clima, y en la tapa del frente la válvula de la puerta y la caja de fusibles..."</p>
       <p>"Te lo dejo en <b>${fmtMoney(BUS_PRICE)}</b> y te lo llevo con la grúa a tu casa, a un tejabán junto a la cochera. Las piezas sueltas que trae adentro te las dejo ahí también."</p>
       <p>Tienes <b>${fmtMoney(st.money)}</b>.</p>`, [
       { label: 'Ahora no' },
@@ -84,7 +84,8 @@ export const BusGame = {
   busEnter(door) {
     const B = this.bus, P = this.player;
     if (this.dragging) this.releaseTrailer();
-    if (!B.doorOpenEff(door)) { B.doorsOpen = true; this.audio.thud(0.3); this.toast('Abriste la puerta con la válvula de emergencia.'); return; }
+    if (B.locked) { this.toast('Está cerrado con llave. Abre la chapa (junto a la puerta, adelante).'); return; }
+    if (!B.doorOpenEff(door)) { B.doorsOpen = true; this.audio.thud(0.3); this.toast('Empujaste la puerta y se abrió (sin aire no aprieta). Usa la válvula de afuera para abrir y cerrar.'); return; }
     if (B.speed > 0.5) { this.toast('El autobús se está moviendo.'); return; }
     this.busMode = 'walk';
     this.busLocal = { x: -0.85, z: BUS_DOORS[door].z };
@@ -168,6 +169,9 @@ export const BusGame = {
   busDoors() {
     const B = this.bus, s = B.engineStatus();
     if (!(s.batOk && s.charge > 3)) { this.toast('La puerta no se mueve: no hay corriente (revisa la batería).'); return; }
+    if (!s.fuses) { this.toast('El botón no hace nada: falta la caja de fusibles (tapa del frente).'); return; }
+    if (!s.valve) { this.toast('La puerta no se mueve: falta la válvula neumática (tapa del frente).'); return; }
+    B.locked = false;
     B.doorsOpen = !B.doorsOpen;
     this.audio.blip(B.doorsOpen ? 520 : 380, 0.12, 'square', 0.08);
     if (!B.host.slot('puerta1').item) this.toast('Ojo: no tiene puerta. Así cuenta como abierta.');
@@ -194,6 +198,9 @@ export const BusGame = {
       case 'busdoorbtn': this.busDoors(); return true;
       case 'busac': this.busAC(); return true;
       case 'bushatch': B.host.hoodOpen = !B.host.hoodOpen; this.audio.thud(0.3); return true;
+      case 'busfront': B.host.frontOpen = !B.host.frontOpen; this.audio.thud(0.25); return true;
+      case 'busvalve': this.busValve(); return true;
+      case 'buslock': this.busLock(); return true;
       case 'busblock': {
         const i = hit.data.i;
         if (B.blocks[i]) {
@@ -205,7 +212,7 @@ export const BusGame = {
         }
         return true;
       }
-      case 'busfuel': this.toast(`Diésel: ${B.fluids.fuel.toFixed(1)} / ${BUS_TANK} L. Cárgalo en la gasolinera o con el bidón (mantén clic).`); return true;
+      case 'busfuel': if (B.locked) { this.toast('El tapón del diésel tiene llave: abre el autobús primero.'); return true; } this.toast(`Diésel: ${B.fluids.fuel.toFixed(1)} / ${BUS_TANK} L. Cárgalo en la gasolinera o con el bidón (mantén clic).`); return true;
       case 'busoil': this.toast(`Aceite del autobús: ${B.fluids.oil.toFixed(1)} / ${BUS_OIL} L. Mantén clic con la botella de aceite.`); return true;
       case 'buscool': this.toast(`Anticongelante: ${B.fluids.coolant.toFixed(1)} / ${BUS_COOL} L. Mantén clic con el anticongelante.`); return true;
       case 'corralon': this.corralonMenu(); return true;
@@ -230,6 +237,9 @@ export const BusGame = {
     if (k === 'busdoorbtn') return `[E] Botón de la puerta · ${B.doorsOpen ? 'abierta' : 'cerrada'}`;
     if (k === 'busac') return `[E] Botón del clima · ${B.ac ? 'prendido' : 'apagado'} · adentro ${Math.round(B.cabinT)}°C`;
     if (k === 'bushatch') return B.host.hoodOpen ? '[E] Cerrar la tapa del motor' : '[E] Abrir la tapa del motor';
+    if (k === 'busfront') return B.host.frontOpen ? '[E] Cerrar la tapa del frente' : '[E] Abrir la tapa del frente (válvula de la puerta y fusibles)';
+    if (k === 'busvalve') return B.locked ? 'Válvula de la puerta · cerrado con llave' : `[E] Válvula de la puerta: ${B.doorsOpen ? 'cerrar' : 'abrir'}`;
+    if (k === 'buslock') return B.locked ? '[E] Abrir la chapa con tu llave' : B.doorsOpen ? 'Chapa · primero cierra la puerta (válvula de abajo)' : '[E] Cerrar con llave';
     if (k === 'busblock') return B.blocks[tg.hit.data.i] ? '[E] Quitar el bloque' : '[E] Poner un bloque (para cambiar la llanta)';
     if (it && it.def.kind === 'fluid') {
       if (k === 'busfuel' && it.def.fluid === 'fuel') return `[Mantén clic] Echar al tanque del autobús (${B.fluids.fuel.toFixed(0)} / ${BUS_TANK} L)`;
@@ -238,7 +248,42 @@ export const BusGame = {
     }
     return `[E] ${tg.hit.label}`;
   },
-  busPourMap() { const F = this.bus.fluids; return { busfuel: ['fuel', BUS_TANK, F], busoil: ['oil', BUS_OIL, F], buscool: ['coolant', BUS_COOL, F] }; },
+  busPourMap() { const F = this.bus.fluids, m = { busoil: ['oil', BUS_OIL, F], buscool: ['coolant', BUS_COOL, F] }; if (!this.bus.locked) m.busfuel = ['fuel', BUS_TANK, F]; return m; },
+
+  // válvula de afuera: abre o cierra la puerta con el aire, sin subirte
+  busValve() {
+    const B = this.bus, s = B.engineStatus();
+    if (B.locked) { this.toast('Está cerrado con llave. Primero abre la chapa (arriba de la válvula).'); return; }
+    if (!B.host.slot('puerta1').item) { this.toast('No tiene puerta.'); return; }
+    if (!s.valve) { this.toast('La palanca no hace nada: falta la válvula neumática (tapa del frente) o está floja.'); return; }
+    if (B.speed > 0.5) return;
+    B.doorsOpen = !B.doorsOpen;
+    this.audio.blip(B.doorsOpen ? 300 : 240, 0.18, 'sawtooth', 0.05);
+    this.toast(B.doorsOpen ? 'Abriste la puerta con la válvula de afuera.' : 'Cerraste la puerta con la válvula de afuera.');
+  },
+  busLock() {
+    const B = this.bus;
+    if (B.locked) { B.locked = false; this.audio.click(); this.toast('Abriste la chapa. Ya puedes abrir la puerta con la válvula.'); return; }
+    if (!B.host.slot('puerta1').item) { this.toast('Sin puerta no se puede cerrar con llave.'); return; }
+    if (B.doorsOpen || B.doorAmt > 0.05) { this.toast('Primero cierra la puerta con la válvula (abajo de la chapa).'); return; }
+    B.locked = true; this.audio.click(); setTimeout(() => this.audio.click(), 120);
+    this.toast('Cerraste el autobús con llave. Nadie se mete ni le saca el diésel.');
+  },
+  // si lo dejas abierto lejos de tu casa, en la madrugada le pueden sacar diésel
+  busNightCheck() {
+    const st = this.state, bs = st.bus, B = this.bus, day = Math.floor(st.minutes / 1440);
+    if ((st.minutes % 1440) < 180) return;
+    if (bs.nightChk === undefined) { bs.nightChk = day; return; }
+    if (bs.nightChk >= day) return;
+    bs.nightChk = day;
+    const S = this.world.spots.busShed;
+    const far = Math.hypot(B.pos.x - S.x, B.pos.z - S.z) > 40, playerFar = B.pos.distanceTo(this.player.pos) > 25;
+    if (B.locked || !far || !playerFar || this.busMode || B.fluids.fuel < 20 || Math.random() > 0.45) return;
+    const l = Math.round(B.fluids.fuel * (0.4 + Math.random() * 0.3));
+    B.fluids.fuel -= l;
+    bs.robbed = { day, l };
+    this.toast(`Anoche te sacaron ${l} L de diésel del autobús porque lo dejaste abierto. Ciérralo con llave (la chapa junto a la puerta).`);
+  },
 
   busCrash(impact) {
     this.audio.thud(Math.min(1, impact / 10));
@@ -299,6 +344,7 @@ export const BusGame = {
   updateBusCalls() {
     const st = this.state, bs = st.bus;
     if (!bs || !bs.owned) return;
+    this.busNightCheck();
     if (!bs.ran && this.bus.eng.running) { bs.ran = true; bs.nextCall = st.minutes + 8; this.toast('¡El autobús ya funciona! Pronto te van a llamar por teléfono para hacer viajes.'); }
     if (bs.calls.length && bs.calls.some((c) => c.exp <= st.minutes)) bs.calls = bs.calls.filter((c) => c.exp > st.minutes);
     if (!bs.ran || st.minutes < (bs.nextCall || 0)) return;

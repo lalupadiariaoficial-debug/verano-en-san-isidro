@@ -279,6 +279,16 @@ export const DEFS = {
     name: 'Marcha diésel', kind: 'b_marcha', bus: true, price: 2600, size: [0.14, 0.14, 0.3], bolts: [b(0.04, 0.06, -0.15, [0, 0, -1]), b(-0.04, -0.06, -0.15, [0, 0, -1])],
     build: () => grp(mesh(cyl(0.065, 0.065, 0.28, 14), M.metalDark, 0, 0, 0, Math.PI / 2, 0, 0), mesh(cyl(0.035, 0.035, 0.12, 10), M.metal, 0, 0.08, 0.02, Math.PI / 2, 0, 0)),
   },
+  b_valv_puerta: {
+    name: 'Válvula neumática de la puerta', kind: 'b_valv_puerta', bus: true, price: 1800, size: [0.22, 0.16, 0.12],
+    bolts: [b(-0.08, 0, 0.065, [0, 0, 1]), b(0.08, 0, 0.065, [0, 0, 1])],
+    build: () => grp(mesh(box(0.2, 0.12, 0.1), M.metalDark), mesh(cyl(0.025, 0.025, 0.14, 10), M.chrome, 0, 0.1, 0), mesh(cyl(0.012, 0.012, 0.2, 8), M.blackPlastic, 0.12, 0.02, -0.02, 0, 0, Math.PI / 2), mesh(box(0.05, 0.05, 0.03), M.red, -0.06, 0.07, 0.04)),
+  },
+  b_fusibles: {
+    name: 'Caja de fusibles (luces, clima y botones)', kind: 'b_fusibles', bus: true, price: 900, size: [0.26, 0.2, 0.08],
+    bolts: [b(-0.11, 0.08, 0.045, [0, 0, 1]), b(0.11, 0.08, 0.045, [0, 0, 1]), b(-0.11, -0.08, 0.045, [0, 0, 1]), b(0.11, -0.08, 0.045, [0, 0, 1])],
+    build: () => grp(mesh(box(0.26, 0.2, 0.06), M.blackPlastic), ...[-0.07, -0.025, 0.02, 0.065].map((x, i) => mesh(box(0.03, 0.05, 0.02), [M.yellow, M.metal, M.yellow, M.metal][i], x, 0.02, 0.035))),
+  },
   b_filtro_diesel: {
     name: 'Filtro de diésel', kind: 'b_filtro_diesel', bus: true, price: 280, size: [0.1, 0.18, 0.1], bolts: [b(0, 0.095, 0, Y)],
     build: () => grp(mesh(cyl(0.05, 0.05, 0.18, 14), M.yellow), mesh(cyl(0.052, 0.052, 0.03, 14), M.metalDark, 0, 0.08, 0)),
@@ -393,6 +403,9 @@ export const BUS_SLOTS = [
   { id: 'filtro_aceite', kind: 'filtro_aceite', pos: [-0.68, 0.72, -4.6], bay: true },
   { id: 'b_clima', kind: 'b_clima', pos: [0, 1.76, -4.62], bay: true },
   { id: 'puerta1', kind: 'b_puerta', pos: [-1.27, 1.66, 4.05], door: 0 },
+  // compartimento del frente (tapa tipo cofre)
+  { id: 'b_valv_puerta', kind: 'b_valv_puerta', pos: [-0.22, 0.78, 4.7], fbay: true },
+  { id: 'b_fusibles', kind: 'b_fusibles', pos: [0.2, 0.9, 4.66], fbay: true },
   { id: 'wFL', kind: 'b_llanta', pos: [1.08, 0.5, 3.0], rot: [0, 0, 0], wheel: 0 },
   { id: 'wFR', kind: 'b_llanta', pos: [-1.08, 0.5, 3.0], rot: [0, Math.PI, 0], wheel: 1 },
   { id: 'wRL', kind: 'b_llanta', pos: [1.08, 0.5, -2.6], rot: [0, 0, 0], wheel: 2 },

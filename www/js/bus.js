@@ -75,7 +75,7 @@ export class Bus {
     this.eng = { running: false, rpm: 0, temp: 24, gear: 1, auto: 1, crank: 0, shift: 0, block: 100, seized: false, throttle: 0 };
     this.ignition = false; this.lights = false; this.handbrake = true;
     this.blocks = [true, true, true, true];
-    this.doorsOpen = false; this.doorAmt = 0;
+    this.doorsOpen = false; this.doorAmt = 0; this.locked = false;
     this.ac = false; this.cabinT = 30; this.lux = false;
     this.bump = 0; this.comfort = 1;
     this.lastWarn = {};
@@ -193,7 +193,19 @@ export class Bus {
       B.put(box(0.06, 0.05, 0.12), amber, s * 1.28, WIN1 + 0.12, TZ - 0.1);
     }
     const rake = Math.atan2(FZ - TZ, WIN1 - 1.25);
-    B.put(box(2.56, 0.9, 0.05), P, 0, 0.75, FZ - 0.02);
+    // la parte baja del frente deja un hueco en medio para la tapa (compartimento de servicio)
+    for (const s of [-1, 1]) B.put(box(0.78, 0.9, 0.05), P, s * 0.89, 0.75, FZ - 0.02);
+    B.put(box(1.0, 0.18, 0.05), P, 0, 0.39, FZ - 0.02);
+    B.put(box(1.0, 0.06, 0.05), P, 0, 1.17, FZ - 0.02);
+    // compartimento: fondo, piso y costados
+    const bayM = new THREE.MeshStandardMaterial({ color: '#2a2d30', roughness: 0.85 });
+    B.put(box(2.48, 0.96, 0.03), bayM, 0, 0.94, 4.59);
+    B.put(box(1.0, 0.03, 0.4), bayM, 0, 0.47, 4.8);
+    for (const s of [-1, 1]) B.put(box(0.03, 0.7, 0.4), bayM, s * 0.5, 0.82, 4.8);
+    // válvula de afuera (palanca roja) y chapa con llave, junto a la puerta
+    B.put(box(0.04, 0.34, 0.16), gloss, -1.3, 1.12, 4.8);
+    B.put(box(0.03, 0.05, 0.1), M.red, -1.33, 1.04, 4.8);
+    B.put(cyl(0.028, 0.028, 0.03, 12), M.chrome, -1.33, 1.22, 4.8, 0, 0, Math.PI / 2);
     B.put(box(2.6, 0.24, 0.18), P, 0, 0.42, FZ + 0.05);
     B.put(box(2.6, 0.05, 0.19), M.blackPlastic, 0, 0.3, FZ + 0.05);
     B.put(box(2.56, 0.1, 0.07), gloss, 0, 1.25, FZ);
@@ -219,7 +231,7 @@ export class Bus {
       B.put(box(0.14, 0.32, 0.01), M.chrome, s * 1.47, TOP - 0.74, TZ + 0.395);
     }
     const plateF = new THREE.MeshStandardMaterial({ map: labelTex('SI-0471-B', '#f0f0e8', '#1a2a6a'), roughness: 0.5 });
-    B.put(box(0.34, 0.16, 0.01), plateF, -0.6, 0.45, FZ + 0.145);
+    B.put(box(0.34, 0.16, 0.01), plateF, 0, 0.42, FZ + 0.145);
     // atrás (la tapa del motor va aparte)
     for (const s of [-1, 1]) B.put(box(0.12, 1.65, 0.05), P, s * 1.21, 1.18, -4.98);
     B.put(box(2.56, 0.1, 0.05), P, 0, 0.4, -4.98);
@@ -242,7 +254,7 @@ export class Bus {
     for (const s of [-1, 1]) B.put(box(0.14, 0.18, 9.4), M.metalDark, s * 0.75, 0.55, 0);
     for (const z of [3.0, -2.6]) B.put(cyl(0.07, 0.07, 2.0, 10), M.metalDark, 0, 0.5, z, 0, 0, Math.PI / 2);
     // interior: piso, techo, pared de atrás, cajas de las llantas
-    B.put(box(2.48, 0.06, 8.45), floorM, 0, F - 0.03, 0.775);
+    B.put(box(2.48, 0.06, 8.05), floorM, 0, F - 0.03, 0.575);
     B.put(box(2.48, 0.04, 8.45), panel, 0, TOP - 0.08, 0.775);
     B.put(box(2.48, TOP - 0.1 - F, 0.06), panel, 0, (TOP - 0.1 + F) / 2, -3.45);
     for (const s of [-1, 1]) for (const z of [3.0, -2.6]) B.put(box(0.44, 0.27, 1.12), floorM, s * 1.03, F + 0.12, z);
@@ -301,6 +313,12 @@ export class Bus {
     const hp = new THREE.Mesh(box(2.3, 1.5, 0.05), P); hp.position.set(0, -0.75, 0); hp.castShadow = true; this.hatchPivot.add(hp);
     const hg = new THREE.Mesh(box(1.6, 0.35, 0.02), M.grille); hg.position.set(0, -0.4, -0.03); this.hatchPivot.add(hg);
     this.hatchAmt = 0;
+    this.frontPivot = new THREE.Group();
+    this.frontPivot.position.set(0, 1.15, 5.0);
+    Bd.add(this.frontPivot);
+    const fl = new THREE.Mesh(box(0.98, 0.68, 0.04), P); fl.position.set(0, -0.34, 0); fl.castShadow = true; this.frontPivot.add(fl);
+    const fh = new THREE.Mesh(box(0.2, 0.03, 0.03), M.chrome); fh.position.set(0, -0.6, 0.03); this.frontPivot.add(fh);
+    this.frontAmt = 0;
     // volante
     this.wheelPivot = new THREE.Group();
     this.wheelPivot.position.set(0.72, F + 0.98, 4.42);
@@ -323,6 +341,11 @@ export class Bus {
     BUS_DOORS.forEach((d, i) => this.hits.push(hitbox(Bd, -1.42, 1.5, d.z, 0.22, 1.7, 0.9, 'busenter', 'Puerta del autobús', { door: i })));
     this.hatchHit = hitbox(Bd, 0, 1.2, -5.08, 2.3, 1.5, 0.12, 'bushatch', 'Abrir / cerrar la tapa del motor');
     this.hatchHit.userData.hit.low = true;
+    this.frontHit = hitbox(Bd, 0, 0.8, 5.06, 1.0, 0.7, 0.1, 'busfront', 'Abrir / cerrar la tapa del frente');
+    this.frontHit.userData.hit.low = true;
+    this.hits.push(this.frontHit);
+    this.hits.push(hitbox(Bd, -1.35, 1.04, 4.8, 0.1, 0.12, 0.2, 'busvalve', 'Válvula de la puerta'));
+    this.hits.push(hitbox(Bd, -1.35, 1.22, 4.8, 0.1, 0.1, 0.2, 'buslock', 'Chapa del autobús'));
     this.hits.push(this.hatchHit);
     this.hits.push(hitbox(Bd, 1.3, 0.9, -1.8, 0.12, 0.25, 0.25, 'busfuel', 'Tanque de diésel'));
     const cap = new THREE.Mesh(cyl(0.07, 0.07, 0.03, 12), M.metalDark); cap.position.set(1.285, 0.9, -1.8); cap.rotation.z = Math.PI / 2; Bd.add(cap);
@@ -368,8 +391,9 @@ export class Bus {
     const compress = H.ok('b_culata') && H.has('b_empaque') && H.slot('b_empaque').item.cond > 0 && this.eng.block > 0 && !this.eng.seized;
     const fuelSys = H.ok('b_filtro_diesel');
     const cooling = H.ok('b_radiador') && H.ok('b_mangueras') && H.ok('b_banda') && this.fluids.coolant > 4;
-    const acOk = H.ok('b_compresor') && H.ok('b_clima') && H.ok('b_banda');
-    return { inj, bat, batOk, charge, compress, fuelSys, cooling, acOk, starter: H.ok('b_marcha') };
+    const fuses = H.ok('b_fusibles');
+    const acOk = H.ok('b_compresor') && H.ok('b_clima') && H.ok('b_banda') && fuses;
+    return { inj, bat, batOk, charge, compress, fuelSys, cooling, acOk, fuses, valve: H.ok('b_valv_puerta'), starter: H.ok('b_marcha') };
   }
   powerFactor(st) {
     const t = this.host.slot('b_turbo').item;
@@ -450,6 +474,9 @@ export class Bus {
     const e = this.eng, W = this.world;
     this.hatchAmt += ((this.host.hoodOpen ? 1 : 0) - this.hatchAmt) * Math.min(1, dt * 4);
     this.hatchPivot.rotation.x = 1.95 * this.hatchAmt;
+    this.frontAmt += ((this.host.frontOpen ? 1 : 0) - this.frontAmt) * Math.min(1, dt * 4);
+    this.frontPivot.rotation.x = -1.75 * this.frontAmt;
+    this.frontHit.position.set(0, 0.8 + 0.5 * this.frontAmt, 5.06 + 0.35 * this.frontAmt);
     // puertas: las hojas se abren hacia afuera y a los lados
     this.doorAmt += ((this.doorsOpen ? 1 : 0) - this.doorAmt) * Math.min(1, dt * 4);
     for (const s of this.host.slots) if (s.door !== undefined && s.item) {
@@ -575,7 +602,7 @@ export class Bus {
     }
     this.wheelPivot.rotation.z = -this.steer * 3;
     // luces
-    const batOk = st.batOk && st.charge > 3;
+    const batOk = st.batOk && st.charge > 3 && st.fuses;
     const lightsOn = this.lights && batOk;
     const dk = NIGHT.u.value;
     this.headMat.emissiveIntensity = lightsOn ? 3 : 0;
@@ -667,7 +694,7 @@ export class Bus {
   serialize() {
     return {
       pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized },
-      blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights,
+      blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights, front: !!this.host.frontOpen, locked: this.locked, fv: 1,
     };
   }
   load(d) {
@@ -675,6 +702,7 @@ export class Bus {
     this._snap = true; this.vel.set(0, 0);
     this.blocks = d.blocks; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
     this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights;
+    this.host.frontOpen = !!d.front; this.locked = !!d.locked && !this.doorsOpen;
     this.ignition = false;
   }
 }

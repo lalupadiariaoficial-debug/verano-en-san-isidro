@@ -272,6 +272,9 @@ export class Game {
     this.player.pos.fromArray(d.player.p); this.player.yaw = d.player.yaw;
     this.driving = false; this.riding = false; this.under = null; this.busMode = null;
     if (d.bus) this.bus.load(d.bus); else this.busAbandoned();
+    if (d.bus && !d.bus.fv && this.state.bus.owned) {
+      for (const [sid, id] of [['b_valv_puerta', 'b_valv_puerta'], ['b_fusibles', 'b_fusibles']]) { const s = this.bus.host.slot(sid); if (!s.item) { const it = this.items.create(id); this.bus.host.install(s, it); it.bolts.fill(BOLT_MAX); updateBoltVisual(it); } }
+    }
     this.restorePax();
     if (d.moto) this.moto.load(d.moto); else this.moto.placeAt(...MOTO_POS);
     this.dragging = false;
@@ -459,7 +462,7 @@ export class Game {
         const it = ud.item, host = this.hostOf(it);
         if (!host) continue;
         const s = host.slot(it.loc.slot);
-        if (s.bay && !host.hoodOpen) continue;
+        if ((s.bay && !host.hoodOpen) || (s.fbay && !host.frontOpen)) continue;
         if (host === this.truck.host && UNDER.includes(s.id) && !this.reachUnder()) { underBlocked = true; continue; }
         return { kind: 'bolt', item: it, bolt: ud.bolt, host, slot: s, point: h.point, dist: h.distance };
       }
@@ -469,7 +472,7 @@ export class Game {
         if (it.loc.t === 'slot') {
           const host = this.hostOf(it); if (!host) continue;
           const s = host.slot(it.loc.slot);
-          if (s.bay && !host.hoodOpen) continue;
+          if ((s.bay && !host.hoodOpen) || (s.fbay && !host.frontOpen)) continue;
           if (host === this.truck.host && UNDER.includes(s.id) && !this.reachUnder()) { underBlocked = true; continue; }
           return { kind: 'part', item: it, host, slot: s, point: h.point, dist: h.distance };
         }
@@ -511,7 +514,7 @@ export class Game {
     let best = null, bd = 1e9;
     for (const h of hosts) {
       for (const s of h.freeFor(def)) {
-        if (s.bay && !h.hoodOpen) continue;
+        if ((s.bay && !h.hoodOpen) || (s.fbay && !h.frontOpen)) continue;
         const parent = s.parentObj || h.root;
         const p = new THREE.Vector3(...s.pos);
         if (s.wheel !== undefined) p.y = def.radius || 0.38;
@@ -1028,7 +1031,7 @@ export class Game {
     if (nearM) targets.push({ id: 'moto', name: 'Moto', cur: Mo.fuel, cap: MOTO_TANK });
     if (can) targets.push({ id: 'can', name: 'Bidón', cur: can.data.l, cap: can.def.cap });
     const Bu = this.bus;
-    if (st.bus?.owned && Bu.pos.distanceTo(this.player.pos) < 15) targets.unshift({ id: 'bus', name: 'Autobús (diésel)', cur: Bu.fluids.fuel, cap: 200 });
+    if (st.bus?.owned && !Bu.locked && Bu.pos.distanceTo(this.player.pos) < 15) targets.unshift({ id: 'bus', name: 'Autobús (diésel)', cur: Bu.fluids.fuel, cap: 200 });
     const title = 'Bomba de gasolina · Magna $' + FUEL_PRICE.toFixed(2) + '/L';
     if (!targets.length) { this.modal(title, '<p>Acerca la camioneta, la moto o el autobús a la bomba, o trae un bidón en la mano.</p>', [{ label: 'Cerrar' }]); return; }
     let sel = targets[0], liters = 0;
@@ -1955,6 +1958,8 @@ export class Game {
       <li><b>Enfriamiento y clima:</b> radiador a la izquierda, mangueras, alternador y compresor del clima abajo, luego la banda serpentina. El equipo de clima va arriba del motor.</li>
       <li><b>Líquidos:</b> 8 L de aceite (tapón amarillo del bloque), 10 L de anticongelante (tapón del radiador) y diésel en la gasolinera (tanque del lado izquierdo).</li>
       <li><b>Llantas:</b> 4 llantas de 6 birlos. Con el bloque puesto se pueden quitar y poner; quita los bloques para manejar.</li>
+      <li><b>Tapa del frente:</b> se abre como cofre (E). Adentro van la <b>válvula neumática de la puerta</b> (sin ella no abre ni el botón ni la palanca de afuera) y la <b>caja de fusibles</b> (sin ella no hay luces, clima ni botones).</li>
+      <li><b>Válvula y chapa de afuera:</b> junto a la puerta, adelante. La palanca roja abre y cierra la puerta sin subirte; con la puerta cerrada, la chapa lo cierra con llave. Si lo dejas abierto lejos de tu casa, en la madrugada le pueden sacar diésel.</li>
       <li><b>Puerta:</b> una sola, adelante del lado derecho, con 4 tornillos en la bisagra. Sale hacia afuera y se recorre hacia atrás con el botón verde del tablero (X).</li>
       <li><b>Adentro:</b> sube por una puerta abierta y camina por el pasillo. Siéntate al volante (E). Solo te puedes levantar estando parado: si te levantas andando, frena solo.</li>
       <li><b>Viajes:</b> te llaman por teléfono (N). Recoge al grupo en la marca, abre la puerta para que suban y llévalos a sus paradas. Pagan más si llegas a tiempo, con el clima fresco (V) y sin ir con la puerta abierta.</li></ol>
