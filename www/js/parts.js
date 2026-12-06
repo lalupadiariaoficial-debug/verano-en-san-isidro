@@ -199,6 +199,23 @@ export const DEFS = {
   lena: { name: 'Atado de leña', kind: 'lena', price: 0, size: [0.5, 0.4, 0.55], build: () => { const g = grp(); for (let i = 0; i < 7; i++) g.add(mesh(box(0.11, 0.11, 0.55), M.wood, -0.18 + (i % 4) * 0.12, -0.12 + Math.floor(i / 4) * 0.12, 0, 0, 0, (i % 3) * 0.2)); g.add(mesh(new THREE.TorusGeometry(0.22, 0.008, 4, 16), M.rubber, 0, 0, 0)); return g; } },
   paquete: { name: 'Paquete', kind: 'paquete', price: 0, size: [0.4, 0.3, 0.3], build: () => grp(mesh(box(0.4, 0.3, 0.3), M.cardboard), mesh(box(0.41, 0.04, 0.31), pm().paper, 0, 0, 0)) },
   caja: { name: 'Caja de pedido', kind: 'caja', price: 0, size: [0.55, 0.4, 0.45], build: () => grp(mesh(box(0.55, 0.4, 0.45), M.cardboard)) },
+  gato: {
+    name: 'Gato hidráulico', kind: 'gato', price: 850, size: [0.3, 0.2, 0.62],
+    build: () => {
+      const saddle = grp(mesh(cyl(0.035, 0.035, 0.16, 10), M.chrome, 0, -0.08, 0), mesh(cyl(0.06, 0.06, 0.025, 12), M.metalDark, 0, 0.01, 0));
+      saddle.position.set(0, 0.08, 0.2);
+      const g = grp(
+        mesh(box(0.26, 0.1, 0.56), M.redPaint, 0, -0.05, 0),
+        mesh(cyl(0.05, 0.05, 0.12, 12), M.redPaint, 0, 0.02, 0.2),
+        mesh(cyl(0.012, 0.012, 0.5, 6), M.metal, 0, 0.05, -0.45, Math.PI / 2 - 0.35, 0, 0),
+        mesh(cyl(0.028, 0.028, 0.03, 8), M.metalDark, 0, -0.07, -0.2, 0, 0, Math.PI / 2),
+        mesh(cyl(0.028, 0.028, 0.03, 8), M.metalDark, 0, -0.07, 0.22, 0, 0, Math.PI / 2),
+        saddle,
+      );
+      g.userData.saddle = saddle;
+      return g;
+    },
+  },
   llaves: { name: 'Llaves de la camioneta', kind: 'llaves', price: 0, size: [0.08, 0.02, 0.05], pickR: 0.08, build: () => grp(mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 12), M.metal), mesh(box(0.05, 0.004, 0.015), M.metal, 0.04, 0, 0)) },
   hacha: { name: 'Hacha', kind: 'hacha', price: 450, size: [0.15, 0.06, 0.8], build: () => grp(mesh(cyl(0.018, 0.022, 0.8, 6), M.wood, 0, 0, 0, Math.PI / 2, 0, 0), mesh(box(0.14, 0.03, 0.12), M.metalDark, 0.05, 0, 0.36)) },
   pintura_roja: { name: 'Pintura en aerosol (rojo)', kind: 'pintura', color: '#8e1d18', price: 350, size: [0.07, 0.2, 0.07], build: () => grp(mesh(cyl(0.032, 0.032, 0.18, 12), new THREE.MeshStandardMaterial({ color: '#8e1d18', metalness: 0.5, roughness: 0.3 }))) },
@@ -229,7 +246,7 @@ export const TRUCK_SLOTS = [
   { id: 'banda', kind: 'banda', pos: [0.12, 0.9, 2.12], req: Rq('bomba_agua', 'alternador'), bay: true },
   { id: 'radiador', kind: 'radiador', pos: [0, 0.95, 2.31], bay: true },
   { id: 'manguera_sup', kind: 'manguera_sup', pos: [0, 1.17, 2.17], req: Rq('radiador', 'culata'), bay: true },
-  { id: 'manguera_inf', kind: 'manguera_inf', pos: [0.15, 0.74, 2.17], req: Rq('radiador', 'bomba_agua'), bay: true },
+  { id: 'manguera_inf', kind: 'manguera_inf', pos: [0.25, 0.655, 2.15], req: Rq('radiador', 'bomba_agua'), bay: true },
   { id: 'marcha', kind: 'marcha', pos: [0.31, 0.68, 1.33] },
   { id: 'bateria', kind: 'bateria', pos: [-0.6, 1.0, 2.05], bay: true },
   { id: 'bomba_gas', kind: 'bomba_gas', pos: [0.33, 0.92, 1.4], bay: true },

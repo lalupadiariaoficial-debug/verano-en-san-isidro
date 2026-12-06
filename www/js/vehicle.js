@@ -63,6 +63,7 @@ export class Truck {
     this.lights = false;
     this.handbrake = true;
     this.blocks = [true, true, true, true];
+    this.jackCorner = -1; this.jackH = 0; this.jackTarget = 0;
     this.tank = 0; // septic tank fill %
     this.lastWarn = {};
     this._n = new THREE.Vector3();
@@ -173,6 +174,8 @@ export class Truck {
     this.frontHits = [-1, 1].map((s) => hitbox(B, s * 0.97, 1.12, 1.65, 0.1, 0.5, 1.2, 'front', 'Quitar el frente'));
     this.frontBackHit = hitbox(B, 0, 0.66, 2.32, 1.7, 0.3, 0.22, 'front', 'Poner el frente');
     this.frontBackHit.layers.set(1);
+    // zonas grandes: no deben tapar las piezas y tornillos que quedan detrás (radiador, mangueras...)
+    [...this.frontHits, this.frontBackHit].forEach((h) => (h.userData.hit.low = true));
     this.hits.push(...this.frontHits, this.frontBackHit);
     this.hits.push(hitbox(B, 0.96, 1.0, -1.0, 0.12, 0.2, 0.2, 'fuelcap', 'Tanque de gasolina'));
     mk(B, cyl(0.05, 0.05, 0.03, 12), M.metalDark, 0.93, 1.0, -1.0, 0, 0, Math.PI / 2);
@@ -219,6 +222,11 @@ export class Truck {
   }
 
   setPaint(c) { this.paint.color.set(c); }
+
+  // esa esquina está apoyada en un bloque o levantada con el gato (se puede quitar/poner la llanta)
+  supported(i) { return this.blocks[i] || (this.jackCorner === i && this.jackH > 0.3); }
+  // el frente está levantado con el gato (se alcanza el tapón del cárter y el filtro de aceite)
+  frontUp() { return (this.jackCorner === 0 || this.jackCorner === 1) && this.jackH > 0.3; }
 
   // quitar o poner el frente completo (cofre, salpicaderas, parrilla, defensa y faros)
   setFront(off) {
@@ -348,6 +356,10 @@ export class Truck {
   // ---------- physics ----------
   update(dt, input, driving, game) {
     const e = this.eng, W = this.world;
+    // gato: sube y baja poco a poco (bombeando)
+    if (this.jackCorner < 0) this.jackTarget = 0;
+    this.jackH += clamp(this.jackTarget - this.jackH, -0.3 * dt, 0.16 * dt);
+    if (this.jackCorner < 0 && this.jackH <= 0.001) this.jackH = 0;
     // hood anim
     const target = this.host.hoodOpen ? 1 : 0;
     this.hoodOpenAmt += (target - this.hoodOpenAmt) * Math.min(1, dt * 5);
@@ -439,9 +451,12 @@ export class Truck {
     const h = C.map(([lx, lz], i) => {
       const wx = this.pos.x + lx * cosYaw + lz * sinYaw, wz = this.pos.z - lx * sinYaw + lz * cosYaw;
       const g = W.groundAt(wx, wz, this.pos.y + 1.2);
-      if (this.blocks[i]) return g;
-      const r = this.wheelR(i);
-      return r ? g + (r - 0.38) : g - 0.24;
+      let hh;
+      if (this.blocks[i]) hh = g;
+      else { const r = this.wheelR(i); hh = r ? g + (r - 0.38) : g - 0.24; }
+      // el gato empuja esa esquina hacia arriba
+      if (i === this.jackCorner) hh = Math.max(hh, g - 0.2 + this.jackH);
+      return hh;
     });
     const lift = this.lift || 0;
     const targetY = (h[0] + h[1] + h[2] + h[3]) / 4;
