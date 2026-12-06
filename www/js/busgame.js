@@ -30,7 +30,7 @@ export const BusGame = {
     B.fluids = { oil: 0, coolant: 0, fuel: 0 };
     Object.assign(B.eng, { running: false, rpm: 0, temp: 24, gear: 1, auto: 1, block: 100, seized: false });
     B.blocks = [true, true, true, true];
-    B.doorsOpen = false; B.doorAmt = 0; B.ac = false; B.setLux(false); B.setPaint('#9a978a'); B.host.hoodOpen = false;
+    B.doorsOpen = false; B.doorAmt = 0; B.ac = false; B.setLux(false); B.setPaint('#ddd6c3'); B.host.hoodOpen = false;
     B.handbrake = true; B.lights = false; B.ignition = false; B.cabinT = 32;
     const inst = (slot, id, tight) => { const it = this.items.create(id); H.install(H.slot(slot), it); it.bolts.fill(tight); updateBoltVisual(it); };
     inst('b_susp', 'b_susp_serie', BOLT_MAX);

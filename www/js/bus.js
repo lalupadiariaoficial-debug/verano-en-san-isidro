@@ -47,7 +47,7 @@ export class Bus {
     this.body = new THREE.Group();
     this.root.add(this.body);
     scene.add(this.root);
-    this.paint = new THREE.MeshPhysicalMaterial({ color: '#9a978a', roughness: 0.5, metalness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.4 });
+    this.paint = new THREE.MeshPhysicalMaterial({ color: '#ddd6c3', roughness: 0.5, metalness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.4 });
     this.seatMat = new THREE.MeshStandardMaterial({ color: '#46505c', roughness: 0.95 });
     this.hits = [];
     this.buildBody();
@@ -88,11 +88,14 @@ export class Bus {
   buildBody() {
     const Bd = this.body, P = this.paint, F = BUS_F;
     const B = new Batcher(); B.setBase(0, 0, 0, 0);
-    const tint = new THREE.MeshPhysicalMaterial({ color: '#24323b', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.5, envMapIntensity: 1.4, depthWrite: false });
-    const stripe = new THREE.MeshStandardMaterial({ color: '#1d6fb8', roughness: 0.4, metalness: 0.3 });
+    const tint = new THREE.MeshPhysicalMaterial({ color: '#18242a', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.74, envMapIntensity: 1.6, depthWrite: false });
+    const red = new THREE.MeshStandardMaterial({ color: '#b0141e', roughness: 0.35, metalness: 0.25 });
     const floorM = new THREE.MeshStandardMaterial({ color: '#3b4046', roughness: 0.9 });
     const panel = new THREE.MeshStandardMaterial({ color: '#d8dad6', roughness: 0.7 });
     const iron = new THREE.MeshStandardMaterial({ color: '#3d3e40', roughness: 0.65, metalness: 0.75 });
+    const gloss = new THREE.MeshStandardMaterial({ color: '#0e1012', roughness: 0.25, metalness: 0.3 });
+    const amber = new THREE.MeshStandardMaterial({ color: '#ff9a1a', emissive: '#ff7a00', emissiveIntensity: 0.35, roughness: 0.3 });
+    const visor = new THREE.MeshPhysicalMaterial({ color: '#1f8a86', roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false });
     const arches = [[2.42, 3.58], [-3.18, -2.02]];
     const doors = [[3.5, 4.6], [-0.55, 0.55]];
     // segmentos a lo largo de z que esquivan huecos
@@ -102,51 +105,109 @@ export class Bus {
       if (a < z1) out.push([a, z1]);
       return out;
     };
+    // franja curva pegada al costado: lista de puntos [z, y, grosor]
+    const swoosh = (x, pts, mat, holes = []) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        let [z0, y0, t0] = pts[i], [z1, y1, t1] = pts[i + 1];
+        // recorta el pedazo que cae en el hueco de una puerta
+        let skip = false;
+        for (const [h0, h1] of holes) {
+          if (Math.max(z0, z1) <= h0 || Math.min(z0, z1) >= h1) continue;
+          const lerpY = (z) => y0 + (y1 - y0) * (z - z0) / (z1 - z0);
+          if (z0 > h1 && z1 < h1) { y1 = lerpY(h1); z1 = h1; } else if (z0 > h0 && z1 < h0) { y0 = lerpY(h0); z0 = h0; } else skip = true;
+        }
+        if (skip || Math.abs(z1 - z0) < 0.01) continue;
+        const dz = z1 - z0, dy = y1 - y0, L = Math.hypot(dz, dy);
+        B.put(box(0.012, (t0 + t1) / 2, L * 1.06), mat, x, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(-dy, dz), 0, 0);
+      }
+    };
+    // curva en "S": empieza baja, sube y se acuesta (smoothstep) hasta zm, luego sigue derecha hasta z1
+    const curve = (z0, zm, z1, y0, y1, th0, th1, n = 16) => {
+      const out = [];
+      for (let i = 0; i <= n; i++) { const t = i / n, k = t * t * (3 - 2 * t); out.push([z0 + (zm - z0) * t, y0 + (y1 - y0) * k, th0 + (th1 - th0) * Math.sqrt(t)]); }
+      out.push([z1, y1 + 0.02, th1 * 0.9]);
+      return out;
+    };
     for (const s of [-1, 1]) {
       const x = s * 1.27, dh = s < 0 ? doors : [];
+      // costado bajo (cajuelas) color de la carrocería, con su moldura negra abajo
       for (const [a, b] of segs(-5.0, 5.0, [...arches, ...dh])) {
-        B.put(box(0.05, 0.6, b - a), P, x, 0.85, (a + b) / 2);
-        B.put(box(0.06, 0.2, b - a), M.blackPlastic, x, 0.45, (a + b) / 2);
-        B.put(box(0.06, 0.08, b - a), stripe, x + s * 0.005, 0.98, (a + b) / 2);
+        B.put(box(0.05, 0.82, b - a), P, x, 0.76, (a + b) / 2);
+        B.put(box(0.06, 0.06, b - a), M.blackPlastic, x, 0.36, (a + b) / 2);
       }
-      for (const [a, b] of arches) B.put(box(0.05, 0.1, b - a), P, x, 1.1, (a + b) / 2);
+      for (const [a, b] of arches) {
+        B.put(box(0.05, 0.12, b - a), P, x, 1.11, (a + b) / 2);
+        B.put(box(0.07, 0.05, b - a + 0.08), M.blackPlastic, x, 1.04, (a + b) / 2);
+      }
+      // líneas de las puertas de las cajuelas (entre ejes)
+      for (const z of [1.8, 0.95, -0.95, -1.8]) if (!dh.some(([a, b]) => z > a - 0.1 && z < b + 0.1)) B.put(box(0.06, 0.62, 0.02), M.metalDark, x + s * 0.003, 0.72, z);
+      // banda negra de ventanas: vidrio oscuro corrido con postes delgados
       for (const [a, b] of segs(-5.0, 5.0, dh)) {
-        B.put(box(0.06, 0.04, b - a), M.chrome, x, 1.17, (a + b) / 2);
-        B.put(box(0.03, 1.36, b - a), tint, x, 1.87, (a + b) / 2);
+        B.put(box(0.03, 0.05, b - a), gloss, x, 1.19, (a + b) / 2);
+        B.put(box(0.03, 1.32, b - a), tint, x, 1.87, (a + b) / 2);
+        B.put(box(0.03, 0.05, b - a), gloss, x, 2.55, (a + b) / 2);
       }
-      B.put(box(0.05, 0.4, 10.0), P, x, 2.75, 0);
-      // postes entre ventanas
-      for (let z = -4.6; z <= 4.4; z += 1.2) if (!dh.some(([a, b]) => z > a - 0.05 && z < b + 0.05)) B.put(box(0.07, 1.36, 0.08), M.blackPlastic, x, 1.87, z);
-      // letrero lateral
-      const lt = new THREE.MeshStandardMaterial({ map: labelTex('TRANSPORTES SAN ISIDRO', '#f2f2ee', '#1d4a8a'), roughness: 0.5 });
-      B.put(new THREE.BoxGeometry(2.4, 0.3, 0.02), lt, x + s * 0.03, 0.72, -1.6, 0, s * Math.PI / 2, 0);
+      for (let z = -4.6; z <= 3.4; z += 1.6) if (!dh.some(([a, b]) => z > a - 0.05 && z < b + 0.05)) B.put(box(0.05, 1.32, 0.06), gloss, x, 1.87, z);
+      B.put(box(0.05, 0.42, 10.0), P, x, 2.78, 0);
+      // poste rojo detrás de la puerta delantera, del vidrio al techo
+      B.put(box(0.02, 1.8, 0.2), red, x + s * 0.03, 2.08, 3.38);
+      // franjas rojas en curva: una gruesa que sube hacia atrás y una delgada debajo
+      swoosh(x + s * 0.035, curve(2.35, -2.6, -5.0, 0.4, 1.1, 0.04, 0.24, 22), red, dh);
+      swoosh(x + s * 0.035, curve(0.9, -3.6, -5.0, 0.36, 0.8, 0.025, 0.08, 16), red, dh);
+      // letrero lateral en letra cursiva
+      const lt = new THREE.MeshStandardMaterial({ map: labelTex('Turismo San Isidro', '#ede7d8', '#7a1a14'), roughness: 0.5 });
+      B.put(new THREE.BoxGeometry(1.5, 0.22, 0.02), lt, x + s * 0.03, 0.62, -1.4, 0, s * Math.PI / 2, 0);
     }
     // marcos de las puertas
-    for (const [a, b] of doors) { B.put(box(0.08, 2.1, 0.06), M.blackPlastic, -1.27, 1.9, a); B.put(box(0.08, 2.1, 0.06), M.blackPlastic, -1.27, 1.9, b); }
-    // techo y clima del techo
+    for (const [a, b] of doors) { B.put(box(0.08, 2.15, 0.06), gloss, -1.27, 1.9, a); B.put(box(0.08, 2.15, 0.06), gloss, -1.27, 1.9, b); }
+    // techo con tapa del clima larga y baja, y luces ámbar arriba del frente
     B.put(box(2.6, 0.1, 10.04), P, 0, 3.0, 0);
-    B.put(box(1.7, 0.24, 2.4), M.white, 0, 3.17, -0.8);
-    B.put(box(1.5, 0.03, 2.2), M.fins, 0, 3.3, -0.8);
-    B.put(box(0.7, 0.08, 0.7), M.white, 0, 3.08, 2.6);
-    // frente
-    B.put(box(2.56, 0.7, 0.05), P, 0, 0.7, 4.98);
-    B.put(box(2.62, 0.25, 0.14), M.blackPlastic, 0, 0.45, 5.03);
-    B.put(box(2.5, 1.62, 0.03), M.glassClear, 0, 1.9, 4.97, -0.04, 0, 0);
-    for (const s of [-1, 1]) B.put(box(0.07, 1.62, 0.08), M.blackPlastic, s * 1.25, 1.9, 4.97);
+    B.put(box(1.9, 0.18, 3.4), P, 0, 3.12, -0.9);
+    B.put(box(1.6, 0.02, 3.0), M.fins, 0, 3.22, -0.9);
+    B.put(box(0.7, 0.08, 0.7), P, 0, 3.08, 2.6);
+    for (let i = -2; i <= 2; i++) B.put(box(0.12, 0.05, 0.06), amber, i * 0.22, 3.04, 4.94);
+    for (const s of [-1, 1]) B.put(box(0.06, 0.05, 0.12), amber, s * 1.26, 2.95, 4.9);
+    // frente: parte baja color carrocería, vidrio grande con marco negro, visera verdosa
+    B.put(box(2.56, 0.78, 0.05), P, 0, 0.72, 4.98);
+    B.put(box(2.6, 0.22, 0.16), P, 0, 0.42, 5.04);
+    B.put(box(2.6, 0.05, 0.17), M.blackPlastic, 0, 0.3, 5.04);
+    B.put(box(2.56, 0.12, 0.06), gloss, 0, 1.12, 4.99);
+    B.put(box(2.5, 1.56, 0.03), M.glassClear, 0, 1.94, 4.97, -0.04, 0, 0);
+    B.put(box(2.44, 0.22, 0.02), visor, 0, 2.58, 4.94, -0.04, 0, 0);
+    for (const s of [-1, 1]) B.put(box(0.09, 1.62, 0.08), gloss, s * 1.25, 1.92, 4.97);
+    B.put(box(2.56, 0.1, 0.06), gloss, 0, 2.7, 4.99);
     B.put(box(2.56, 0.26, 0.05), P, 0, 2.86, 4.98);
-    B.put(box(2.56, 0.06, 0.06), M.blackPlastic, 0, 1.08, 4.99);
+    // esquinas del frente achaflanadas (se ve más redondo)
     for (const s of [-1, 1]) {
-      B.put(box(0.3, 0.04, 0.04), M.blackPlastic, s * 1.4, 2.62, 5.02);
-      B.put(box(0.14, 0.34, 0.05), M.blackPlastic, s * 1.55, 2.42, 5.06);
-      B.put(box(0.12, 0.3, 0.01), M.chrome, s * 1.55, 2.42, 5.03);
+      B.put(box(0.2, 0.84, 0.05), P, s * 1.245, 0.73, 4.975, 0, s * 0.75, 0);
+      B.put(box(0.2, 1.6, 0.05), gloss, s * 1.245, 1.93, 4.975, 0, s * 0.75, 0);
+      B.put(box(0.2, 0.26, 0.05), P, s * 1.245, 2.86, 4.975, 0, s * 0.75, 0);
     }
+    // limpiadores
+    for (const s of [-1, 1]) B.put(box(0.03, 0.9, 0.02), M.blackPlastic, s * 0.42, 1.55, 5.0, 0, 0, s * 0.35);
+    // faros: carcasa negra con tres focos redondos, y franja roja en las esquinas del frente
+    for (const s of [-1, 1]) {
+      B.put(box(0.62, 0.22, 0.05), gloss, s * 0.82, 0.78, 5.01);
+      B.put(box(0.36, 0.05, 0.02), red, s * 0.84, 1.02, 5.01, 0, 0, s * 0.18);
+      B.put(cyl(0.035, 0.035, 0.03, 10), amber, s * 0.32, 0.6, 5.03, Math.PI / 2, 0, 0);
+    }
+    // espejos tipo "orejas de conejo": salen de arriba y cuelgan enfrente del vidrio
+    for (const s of [-1, 1]) {
+      B.put(box(0.05, 0.05, 0.42), M.blackPlastic, s * 1.33, 2.68, 5.12, -0.25, s * 0.25, 0);
+      B.put(box(0.05, 0.3, 0.05), M.blackPlastic, s * 1.42, 2.52, 5.3);
+      B.put(box(0.16, 0.34, 0.08), M.blackPlastic, s * 1.42, 2.22, 5.32);
+      B.put(box(0.13, 0.3, 0.01), M.chrome, s * 1.42, 2.22, 5.275);
+    }
+    const plateF = new THREE.MeshStandardMaterial({ map: labelTex('SI-0471-B', '#f0f0e8', '#1a2a6a'), roughness: 0.5 });
+    B.put(box(0.34, 0.16, 0.01), plateF, -0.6, 0.45, 5.125);
     // atrás (la tapa del motor va aparte)
     for (const s of [-1, 1]) B.put(box(0.12, 1.65, 0.05), P, s * 1.21, 1.18, -4.98);
     B.put(box(2.56, 0.1, 0.05), P, 0, 0.4, -4.98);
     B.put(box(2.56, 0.08, 0.05), P, 0, 1.99, -4.98);
     B.put(box(2.2, 0.6, 0.03), tint, 0, 2.33, -4.98);
     B.put(box(2.56, 0.32, 0.05), P, 0, 2.79, -4.98);
-    B.put(box(2.62, 0.2, 0.14), M.blackPlastic, 0, 0.38, -5.03);
+    B.put(box(2.62, 0.2, 0.14), P, 0, 0.38, -5.03);
+    B.put(box(2.62, 0.05, 0.15), M.blackPlastic, 0, 0.27, -5.03);
     const plate = new THREE.MeshStandardMaterial({ map: labelTex('SI-0471-B', '#f0f0e8', '#1a2a6a'), roughness: 0.5 });
     B.put(box(0.34, 0.16, 0.01), plate, 0, 0.62, -5.11);
     // motor (bloque, cárter, caja) y escape
@@ -206,7 +267,7 @@ export class Bus {
     this.headMat = new THREE.MeshStandardMaterial({ color: '#f4f0e0', emissive: '#fff2c0', emissiveIntensity: 0, roughness: 0.1 });
     this.tailMat = new THREE.MeshStandardMaterial({ color: '#8a1410', emissive: '#ff2010', emissiveIntensity: 0.05, roughness: 0.3 });
     for (const s of [-1, 1]) {
-      const h = new THREE.Mesh(box(0.46, 0.14, 0.04), this.headMat); h.position.set(s * 0.86, 0.82, 5.01); Bd.add(h);
+      for (const dx of [0.62, 0.82, 1.0]) { const h = new THREE.Mesh(cyl(0.07, 0.07, 0.03, 14), this.headMat); h.rotation.x = Math.PI / 2; h.position.set(s * dx, 0.78, 5.04); Bd.add(h); }
       const t = new THREE.Mesh(box(0.12, 0.5, 0.04), this.tailMat); t.position.set(s * 1.2, 1.55, -5.02); Bd.add(t);
     }
     // tapa del motor (se abre hacia arriba)
@@ -248,10 +309,10 @@ export class Bus {
     this.spots = []; this.beams = []; this.glows = []; this.tailGlows = [];
     for (const s of [-1, 1]) {
       const sp = new THREE.SpotLight('#fff1d0', 0, 95, 0.55, 0.5, 1.2);
-      sp.position.set(s * 0.86, 0.82, 5.05); sp.target.position.set(s * 0.6, 0.1, 16);
+      sp.position.set(s * 0.82, 0.78, 5.05); sp.target.position.set(s * 0.6, 0.1, 16);
       Bd.add(sp); Bd.add(sp.target); this.spots.push(sp);
-      const bm = beamMesh(17, 3.4, '#fff0cc', 1); bm.position.set(s * 0.86, 0.82, 5.06); bm.rotation.x = 0.05; Bd.add(bm); this.beams.push(bm);
-      const gl = glowSprite('#fff2d0', 1.0); gl.position.set(s * 0.86, 0.82, 5.1); Bd.add(gl); this.glows.push(gl);
+      const bm = beamMesh(17, 3.4, '#fff0cc', 1); bm.position.set(s * 0.82, 0.78, 5.06); bm.rotation.x = 0.05; Bd.add(bm); this.beams.push(bm);
+      const gl = glowSprite('#fff2d0', 1.0); gl.position.set(s * 0.82, 0.78, 5.1); Bd.add(gl); this.glows.push(gl);
       const tg = glowSprite('#ff2a14', 0.55); tg.position.set(s * 1.2, 1.55, -5.08); Bd.add(tg); this.tailGlows.push(tg);
     }
   }
@@ -586,7 +647,7 @@ export class Bus {
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng, { running: false, rpm: 0, auto: 1 });
     this._snap = true; this.vel.set(0, 0);
-    this.blocks = d.blocks; this.setPaint(d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
+    this.blocks = d.blocks; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
     this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights;
     this.ignition = false;
   }
