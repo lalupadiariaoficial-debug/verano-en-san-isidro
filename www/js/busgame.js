@@ -101,7 +101,7 @@ export const BusGame = {
     this.audio.thud(0.15);
   },
   // sacar al jugador si está adentro (grúa, desmayo, guardar...)
-  busForceOut() { if (this.busMode) this.busExit(1); },
+  busForceOut() { if (this.busMode) this.busExit(0); },
   busSit() {
     if (this.busMode !== 'walk') { this.toast('Sube por la puerta para manejar.'); return; }
     if (this.state.held) { this.toast('Suelta lo que traes primero (G).'); return; }

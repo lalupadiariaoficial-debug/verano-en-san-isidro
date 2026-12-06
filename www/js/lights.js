@@ -192,7 +192,7 @@ export class NightLights {
       const near = cands
         .map((l) => ({ l, d: (l.p.x - c.x) ** 2 + (l.p.z - c.z) ** 2 + (l.p.y - c.y) ** 2 * 4 - (l.home ? 400 : 0) }))
         .sort((a, b) => a.d - b.d)
-        .slice(0, this.real.length);
+        .slice(0, this.real.filter((p) => p.visible).length);
       this.real.forEach((p, i) => {
         const n = near[i];
         if (n) { p.position.copy(n.l.p); p.userData.k = n.l.k || (n.l.indoor ? 0.8 : 1); p.distance = n.l.dist || (n.l.indoor ? 12 : 20); } else p.userData.k = 0;

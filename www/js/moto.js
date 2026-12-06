@@ -146,7 +146,7 @@ export class Moto {
 
   update(dt, input, riding, game) {
     const W = this.world;
-    if (!riding) this.on = false;
+    if (!riding) { this.on = false; this.reverse = false; }
     let thr = 0, brake = 0, steerIn = 0;
     if (riding) {
       thr = input.fwd ? 1 : 0;
@@ -160,7 +160,10 @@ export class Moto {
       }
     }
     if (!this.running) thr = 0;
-    this.throttle = thr;
+    // reversa: el acelerador mueve la moto despacito hacia atrás
+    let rev = 0;
+    if (this.reverse) { rev = thr; thr = 0; }
+    this.throttle = thr || rev * 0.3;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const n = W.normalAt(this.pos.x, this.pos.z);
     const surf = W.surfaceAt(this.pos.x, this.pos.z);
@@ -177,8 +180,9 @@ export class Moto {
     a += 9.81 * n.y * (n.x * sy + n.z * cy);
     this.v += a * dt;
     if (brake && Math.abs(this.v) < 0.3 && !thr) this.v = 0;
-    // reversa empujando con los pies
-    if (riding && input.back && !thr && Math.abs(v) < 0.6) this.v = -1.1;
+    // reversa empujando con los pies (S) o con el modo reversa y el acelerador
+    if (riding && input.back && !thr && !rev && Math.abs(v) < 0.6) this.v = -1.1;
+    if (riding && rev > 0.05 && !brake && this.v > -1.8) this.v = Math.max(-1.8, this.v - 2.4 * rev * dt);
     if (!riding) { this.v *= Math.exp(-3 * dt); if (Math.abs(this.v) < 0.05) this.v = 0; }
     // agua profunda
     if (W.isWater(this.pos.x, this.pos.z, -0.7)) {

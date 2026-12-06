@@ -94,6 +94,7 @@ export class Touch {
       <div class="tPad" data-m="moto">
         <button data-a="mlights">Luces</button>
         <button data-a="mengine">Motor</button>
+        <button data-a="mrev" class="tog">Reversa</button>
         <button data-a="exit">Bajar</button>
         <button class="big alt" data-a="brk">Frenar</button>
         <button class="big" data-a="gas">Acelerar</button>
@@ -140,6 +141,7 @@ export class Touch {
       bac: () => g.busAC(),
       mlights: () => g.motoLights(),
       mengine: () => g.motoEngine(),
+      mrev: () => g.motoReverse(),
     };
     const up = {
       act: () => { I.lmb = false; },
@@ -292,6 +294,7 @@ export class Touch {
     I.crouch = mode === 'foot' && this.crouchOn;
     this.togs.run.classList.toggle('on', this.runOn);
     this.togs.crouch.classList.toggle('on', this.crouchOn);
+    if (this.revBtn || (this.revBtn = this.root.querySelector('[data-a="mrev"]'))) this.revBtn.classList.toggle('on', !!g.moto.reverse);
   }
 
   // traduce las indicaciones de teclado a los botones en pantalla

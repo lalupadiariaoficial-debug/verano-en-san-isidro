@@ -1419,7 +1419,8 @@ export class World {
           pair.push(im);
         }
         const cx = (Math.floor(key / 100) + 0.5) * cs - HALF, cz = ((key % 100) + 0.5) * cs - HALF;
-        this.vegMeshes.push({ hi: pair[0], lo: pair[1], x: cx, z: cz });
+        pair[1].castShadow = false; // el detalle bajo está lejos: su sombra ni se ve
+        this.vegMeshes.push({ hi: pair[0], lo: pair[1], x: cx, z: cz, cast: info.cast });
       }
     }
   }
@@ -1577,11 +1578,19 @@ export class World {
     this.grass.instanceMatrix.needsUpdate = true;
   }
 
+  // gráficos bajos: la vegetación no hace sombra, el detalle alto llega menos lejos y lo muy lejano no se dibuja
+  setVegQuality(hi) {
+    this.vegHi = hi;
+    if (this.vegMeshes) for (const v of this.vegMeshes) { v.hi.castShadow = hi && v.cast; v.lo.castShadow = false; }
+  }
   update(dt, t, px, pz) {
     this.updateGrass(px, pz);
-    if (this.vegMeshes) for (const v of this.vegMeshes) {
-      const near = Math.hypot(v.x - px, v.z - pz) < 340;
-      v.hi.visible = near; v.lo.visible = !near;
+    if (this.vegMeshes) {
+      const lo = this.vegHi === false, nearR = lo ? 230 : 340, farR = lo ? 950 : 1e9;
+      for (const v of this.vegMeshes) {
+        const d = Math.hypot(v.x - px, v.z - pz), near = d < nearR;
+        v.hi.visible = near; v.lo.visible = !near && d < farR;
+      }
     }
     if (this.waterMat) { this.waterMat.normalMap.offset.x = t * 0.004; this.waterMat.normalMap.offset.y = t * 0.0025; }
   }

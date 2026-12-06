@@ -150,6 +150,12 @@ export class Game {
       this.scene.add(p);
       return p;
     });
+    // faros reales compartidos: los vehículos no traen luces propias en la escena (cada luz extra
+    // hace más lento cada pixel aunque esté apagada); se le prestan al vehículo que importa
+    this.hlPool = [0, 1, 2].map(() => { const s = new THREE.SpotLight('#fff1d0', 0, 95, 0.55, 0.5, 1.2); this.scene.add(s, s.target); return s; });
+    this.hlSrc = { truck: [...this.truck.spots, this.truck.extraLight], moto: [this.moto.spot], bus: this.bus.spots };
+    for (const arr of Object.values(this.hlSrc)) for (const s of arr) s.visible = false;
+    this.bus.cabinLight.visible = false;
     this.nightFx = new NightLights(this.world, this.scene, matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'));
   }
 
@@ -237,7 +243,7 @@ export class Game {
     const st = this.state;
     // si estás adentro del autobús, se guarda como si estuvieras afuera, junto a la puerta
     let pp = this.player.pos.toArray();
-    if (this.busMode) { const w = this.bus.toWorld(-1.75, 0); pp = [w.x, this.world.groundAt(w.x, w.z, this.bus.pos.y + 1), w.z]; }
+    if (this.busMode) { const w = this.bus.toWorld(-1.75, 4.05); pp = [w.x, this.world.groundAt(w.x, w.z, this.bus.pos.y + 1), w.z]; }
     const d = {
       v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: pp, yaw: this.player.yaw, driving: this.driving },
       truck: this.truck.serialize(), moto: this.moto.serialize(), trailer: this.trailer.serialize(), bus: this.bus.serialize(), items: this.items.serialize(),
@@ -335,6 +341,7 @@ export class Game {
       if (this.riding) {
         if (e.code === 'KeyL') this.motoLights();
         if (e.code === 'KeyK') this.motoEngine();
+        if (e.code === 'KeyR') this.motoReverse();
       }
       if (this.driving) {
         if (e.code === 'KeyK') { this.truck.ignition = !this.truck.ignition; this.audio.click(); if (!this.truck.ignition && this.truck.eng.running) this.truck.eng.running = false; }
@@ -871,8 +878,14 @@ export class Game {
     Mo.on = Mo.fuel > 0;
     this.audio.click();
     if (Mo.fuel <= 0) this.toast('La moto no tiene gasolina. Trae un bidón y sostén clic sobre el tanque.');
-    else this.toast(this.touch.enabled ? 'Moto: volante para girar · Acelerar · Frenar · Luces · Bajar' : 'Moto: W acelerar · S/Espacio frenar · A D girar · L luces · K apagar · E bajar');
+    else this.toast(this.touch.enabled ? 'Moto: volante para girar · Acelerar · Frenar · Reversa · Luces · Bajar' : 'Moto: W acelerar · S/Espacio frenar (parado: S reversa) · R reversa · A D girar · L luces · K apagar · E bajar');
     if (this.state.held) this.toast(`Llevas ${this.state.held.def.name} contigo.`);
+  }
+  motoReverse() {
+    const Mo = this.moto;
+    if (!Mo.reverse && Mo.v > 1) { this.toast('Detente para meter reversa.'); return; }
+    Mo.reverse = !Mo.reverse; this.audio.click();
+    this.toast(Mo.reverse ? 'Reversa: acelera para ir hacia atrás despacio.' : 'Quitaste la reversa.');
   }
   dismountMoto() {
     const Mo = this.moto;
@@ -1587,6 +1600,7 @@ export class Game {
     const mres = Mo.update(dt, this.input, this.riding, this);
     this.updateTrailer(dt);
     const bres = this.bus.update(dt, this.input, this.busMode === 'drive', this);
+    this.cullParts();
     this.updateBusCalls();
     this.updateTrip(dt);
     // vehicle
@@ -1779,7 +1793,7 @@ export class Game {
     if (this.riding) {
       const Mo = this.moto;
       $('spd').textContent = Math.round(res.speed);
-      $('gear').textContent = Mo.running ? (Mo.v < -0.5 && this.input.back ? 'R' : Mo.gear) : '—';
+      $('gear').textContent = Mo.reverse || (Mo.v < -0.5 && this.input.back) ? 'R' : Mo.running ? Mo.gear : '—';
       $('rpm').style.width = clamp(Mo.rpm / 9000, 0, 1) * 100 + '%';
       $('fuel').textContent = Mo.fuel.toFixed(1) + ' L';
       $('temp').textContent = Mo.running ? 'OK' : '—';
@@ -1854,8 +1868,37 @@ export class Game {
     }
   }
 
+  // piezas que no se ven (motor con la tapa cerrada, o el vehículo lejos) no se dibujan
+  cullParts() {
+    const P = this.player.pos, hide = new Set(), B = this.bus, T = this.truck;
+    const bfar = B.pos.distanceTo(P) > 40;
+    for (const s of B.host.slots) {
+      if (!s.item) continue;
+      if ((s.bay && B.hatchAmt < 0.01) || (s.fbay && B.frontAmt < 0.01) || (bfar && s.wheel === undefined && s.door === undefined)) hide.add(s.item);
+    }
+    if (T.pos.distanceTo(P) > 35) for (const s of T.host.slots) if (s.item && s.bay) hide.add(s.item);
+    if (this._culled) for (const it of this._culled) if (!hide.has(it)) it.mesh.visible = true;
+    for (const it of hide) it.mesh.visible = false;
+    this._culled = hide;
+  }
+  updateHeadlightPool() {
+    const P = this.player.pos, c = [];
+    const add = (pos, arr, mine) => { const on = arr.filter((s) => s.intensity > 0); if (!on.length) return; const d = pos.distanceTo(P); if (d < 160 || mine) c.push({ d: mine ? -1 : d, on }); };
+    add(this.truck.pos, this.hlSrc.truck, this.driving);
+    add(this.moto.pos, this.hlSrc.moto, this.riding);
+    if (this.state?.bus?.owned) add(this.bus.pos, this.hlSrc.bus, this.busMode === 'drive');
+    c.sort((a, b) => a.d - b.d);
+    const list = c.flatMap((x) => x.on);
+    this.hlPool.forEach((p, i) => {
+      const s = list[i];
+      if (!s) { p.intensity = 0; return; }
+      s.getWorldPosition(p.position); s.target.getWorldPosition(p.target.position);
+      p.intensity = s.intensity; p.angle = s.angle; p.penumbra = s.penumbra; p.distance = s.distance; p.decay = s.decay; p.color.copy(s.color);
+    });
+  }
   render() {
     if (this.recovering) return;
+    if (this.hlPool) this.updateHeadlightPool();
     try {
       this.renderer.render(this.scene, this.camera);
       this.renderFails = 0;
@@ -1884,9 +1927,14 @@ export class Game {
   setQuality(q) {
     this.quality = q;
     const hi = q === 'alto';
-    this.renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 1.5) : (this.touch && this.touch.enabled ? 1 : 0.75));
+    this.renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 1.5) : (this.touch && this.touch.enabled ? 0.8 : 0.75));
     this.renderer.shadowMap.enabled = true;
+    const st = hi ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (this.renderer.shadowMap.type !== st) { this.renderer.shadowMap.type = st; this.renderer.shadowMap.needsUpdate = true; this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); }); }
     this.sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024);
+    if (this.nightFx) this.nightFx.real.forEach((p, i) => { p.visible = hi || i < 2; if (!p.visible) p.intensity = 0; });
+    if (this.hlPool) this.hlPool.forEach((p, i) => { p.visible = hi || i < 2; });
+    this.world.setVegQuality(hi);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     this.world.grass.visible = hi;
     const qb = document.getElementById('btnQuality'); if (qb) qb.textContent = 'Gráficos: ' + q;
