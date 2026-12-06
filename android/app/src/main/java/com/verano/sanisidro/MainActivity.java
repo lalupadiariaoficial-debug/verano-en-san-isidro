@@ -145,24 +145,64 @@ public class MainActivity extends Activity {
         return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
     }
 
+    private static final int REQ_INSTALL = 77;
+
     private void install() {
         if (!canInstall()) {
+            js("window.onUpdStage&&window.onUpdStage('Activa «Permitir de esta fuente» para Verano en San Isidro y vuelve al juego.')");
             Toast.makeText(this, "Permite instalar apps de esta fuente y vuelve al juego.", Toast.LENGTH_LONG).show();
-            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+            }
             return;
         }
         Uri uri = apkUri;
         apkUri = null;
-        Intent i = new Intent(Intent.ACTION_VIEW);
+        js("window.onUpdStage&&window.onUpdStage('Descarga completa. Abriendo el instalador de Android...')");
+        // ACTION_INSTALL_PACKAGE nos devuelve si la instalación se hizo o no
+        Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
         i.setDataAndType(uri, "application/vnd.android.package-archive");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(i);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+        i.putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, getPackageName());
+        try {
+            startActivityForResult(i, REQ_INSTALL);
+        } catch (Exception e) {
+            try {
+                Intent v = new Intent(Intent.ACTION_VIEW);
+                v.setDataAndType(uri, "application/vnd.android.package-archive");
+                v.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(v);
+            } catch (Exception e2) {
+                js("window.onUpdError&&window.onUpdError(" + JSONObject.quote("no se pudo abrir el instalador: " + e2.getMessage()) + ")");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_INSTALL) return;
+        if (res == RESULT_OK) return; // Android reinicia la app con la versión nueva
+        int code = data != null ? data.getIntExtra("android.intent.extra.INSTALL_RESULT", 0) : 0;
+        String why = res == RESULT_CANCELED && code == 0 ? "la instalación se canceló o Android la rechazó" : "Android no pudo instalarla (código " + code + ")";
+        js("window.onUpdError&&window.onUpdError(" + JSONObject.quote(why) + ")");
     }
 
     public class Bridge {
         @JavascriptInterface public int versionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public String versionName() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public String repo() { return BuildConfig.GITHUB_REPO; }
+
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, "No hay navegador para abrir el enlace.", Toast.LENGTH_LONG).show(); }
+            });
+        }
 
         @JavascriptInterface
         public void downloadUpdate(final String url) {
@@ -194,6 +234,8 @@ public class MainActivity extends Activity {
                             if (pct != last) { last = pct; js("window.onUpdProgress&&window.onUpdProgress(" + pct + ")"); }
                         }
                     }
+                    if (total > 0 && f.length() != total) throw new IOException("descarga incompleta");
+                    if (f.length() < 100000) throw new IOException("el archivo descargado no es un APK");
                     apkUri = Uri.parse("content://" + getPackageName() + ".apk/update.apk");
                     runOnUiThread(MainActivity.this::install);
                 } catch (Exception e) {

@@ -22,13 +22,16 @@ export async function checkUpdate(manual = false, boxId = 'updBox') {
     const code = Number(String(rel.tag_name || '').replace(/\D/g, ''));
     const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
     if (!apk || !(code > v.cur)) { box.innerHTML = `<small>Versión ${v.name} · tienes la más reciente.</small>`; return; }
-    box.innerHTML = `<b>Hay una versión nueva (${rel.name || rel.tag_name}).</b> <button id="btnUpd" class="primary">Actualizar</button> <small>Tu partida guardada se conserva.</small>`;
+    box.innerHTML = `<b>Hay una versión nueva (${rel.name || rel.tag_name}).</b> <button id="btnUpd" class="primary">Actualizar</button> <button id="btnBrowser">Con el navegador</button> <small>Tu partida guardada se conserva.</small>`;
+    box.querySelector('#btnBrowser').onclick = () => openBrowser(v.A, apk.browser_download_url);
     box.querySelector('#btnUpd').onclick = () => {
       box.innerHTML = '<b>Descargando la actualización... <span class="pct"></span></b> <small>Cuando termine, Android te pedirá instalarla.</small>';
       window.onUpdProgress = (p) => { const e = box.querySelector('.pct'); if (e) e.textContent = p >= 0 ? p + '%' : ''; };
+      window.onUpdStage = (m) => { box.innerHTML = `<b>${m}</b>`; };
       window.onUpdError = (m) => {
-        box.innerHTML = `<small>No se pudo descargar (${m}).</small> <button id="btnRetry">Reintentar</button>`;
+        box.innerHTML = `<small>No se pudo actualizar: ${m}.</small> <button id="btnRetry">Reintentar</button> <button id="btnBrowser" class="primary">Descargar con el navegador</button>`;
         box.querySelector('#btnRetry').onclick = () => checkUpdate(true, boxId);
+        box.querySelector('#btnBrowser').onclick = () => openBrowser(v.A, apk.browser_download_url);
       };
       try { v.A.downloadUpdate(apk.browser_download_url); }
       catch (e) { window.onUpdError(e.message); }
@@ -37,4 +40,9 @@ export async function checkUpdate(manual = false, boxId = 'updBox') {
     box.innerHTML = `<small>Versión ${v.name} · sin conexión para buscar actualizaciones.</small> <button id="btnRetry">Reintentar</button>`;
     box.querySelector('#btnRetry').onclick = () => checkUpdate(true, boxId);
   }
+}
+
+// Plan B: el navegador descarga el APK y Android lo instala desde la notificación de descarga.
+function openBrowser(A, url) {
+  try { A.openUrl(url); } catch (e) { location.href = url; }
 }
