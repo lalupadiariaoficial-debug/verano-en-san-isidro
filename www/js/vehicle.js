@@ -70,6 +70,10 @@ export class Truck {
 
   buildBody() {
     const B = this.body, P = this.paint;
+    // el frente (cofre, salpicaderas, parrilla, defensa y faros) va en su propio grupo para poder quitarlo
+    const F = (this.front = new THREE.Group());
+    B.add(F);
+    this.frontOff = false;
     // chassis
     for (const s of [-1, 1]) mk(B, box(0.12, 0.15, 5.0), M.metalDark, s * 0.45, 0.55, -0.1);
     mk(B, box(1.0, 0.1, 0.1), M.metalDark, 0, 0.55, 2.2);
@@ -94,8 +98,8 @@ export class Truck {
       mk(B, box(0.02, 0.48, 1.05), M.glassClear, s * 0.9, 1.56, 0.3, 0, 0, 0, false);
       mk(B, box(0.22, 0.56, 0.05), P, s * 0.79, 1.56, -0.31);
       // fenders
-      mk(B, box(0.18, 0.68, 1.45), P, s * 0.86, 1.12, 1.65);
-      mk(B, box(0.22, 0.08, 0.9), P, s * 0.88, 0.8, 1.55);
+      mk(F, box(0.18, 0.68, 1.45), P, s * 0.86, 1.12, 1.65);
+      mk(F, box(0.22, 0.08, 0.9), P, s * 0.88, 0.8, 1.55);
       // bed sides
       mk(B, box(0.08, 0.5, 2.15), P, s * 0.87, 1.15, -1.42);
       mk(B, box(0.13, 0.26, 1.0), P, s * 0.97, 0.88, -1.5);
@@ -131,18 +135,18 @@ export class Truck {
     // hood
     this.hoodPivot = new THREE.Group();
     this.hoodPivot.position.set(0, 1.47, 0.93);
-    B.add(this.hoodPivot);
+    F.add(this.hoodPivot);
     mk(this.hoodPivot, box(1.78, 0.05, 1.47), P, 0, 0, 0.735);
     this.hoodOpenAmt = 0;
     // grille, lights, bumpers
-    mk(B, box(1.5, 0.48, 0.04), M.grille, 0, 1.16, 2.4);
-    mk(B, box(1.7, 0.22, 0.05), P, 0, 0.83, 2.39);
+    mk(F, box(1.5, 0.48, 0.04), M.grille, 0, 1.16, 2.4);
+    mk(F, box(1.7, 0.22, 0.05), P, 0, 0.83, 2.39);
     this.headMat = new THREE.MeshStandardMaterial({ color: '#f4f0e0', emissive: '#fff2c0', emissiveIntensity: 0, roughness: 0.1 });
     for (const s of [-1, 1]) {
-      mk(B, cyl(0.1, 0.1, 0.05, 16), M.chrome, s * 0.68, 1.2, 2.41, Math.PI / 2, 0, 0);
-      mk(B, new THREE.CircleGeometry(0.085, 16), this.headMat, s * 0.68, 1.2, 2.44);
+      mk(F, cyl(0.1, 0.1, 0.05, 16), M.chrome, s * 0.68, 1.2, 2.41, Math.PI / 2, 0, 0);
+      mk(F, new THREE.CircleGeometry(0.085, 16), this.headMat, s * 0.68, 1.2, 2.44);
     }
-    mk(B, box(1.98, 0.16, 0.12), M.chrome, 0, 0.72, 2.47);
+    mk(F, box(1.98, 0.16, 0.12), M.chrome, 0, 0.72, 2.47);
     mk(B, box(1.98, 0.14, 0.12), M.chrome, 0, 0.72, -2.56);
     // bed
     mk(B, box(1.7, 0.05, 2.15), M.wood, 0, 0.9, -1.42);
@@ -163,7 +167,13 @@ export class Truck {
     });
     // interaction hitboxes
     this.hits.push(hitbox(B, 0.97, 1.25, 0.3, 0.15, 0.9, 1.1, 'door', 'Subir a la camioneta'));
-    this.hits.push(hitbox(B, 0, 1.15, 2.47, 1.5, 0.45, 0.15, 'hood', 'Abrir / cerrar cofre'));
+    this.hoodHit = hitbox(B, 0, 1.15, 2.47, 1.5, 0.45, 0.15, 'hood', 'Abrir / cerrar cofre');
+    this.hits.push(this.hoodHit);
+    // quitar el frente: desde el costado de las salpicaderas; ponerlo: desde el chasis de enfrente
+    this.frontHits = [-1, 1].map((s) => hitbox(B, s * 0.97, 1.12, 1.65, 0.1, 0.5, 1.2, 'front', 'Quitar el frente'));
+    this.frontBackHit = hitbox(B, 0, 0.66, 2.32, 1.7, 0.3, 0.22, 'front', 'Poner el frente');
+    this.frontBackHit.layers.set(1);
+    this.hits.push(...this.frontHits, this.frontBackHit);
     this.hits.push(hitbox(B, 0.96, 1.0, -1.0, 0.12, 0.2, 0.2, 'fuelcap', 'Tanque de gasolina'));
     mk(B, cyl(0.05, 0.05, 0.03, 12), M.metalDark, 0.93, 1.0, -1.0, 0, 0, Math.PI / 2);
     this.oilHit = hitbox(B, 0.08, 1.35, 1.77, 0.12, 0.08, 0.12, 'oilcap', 'Tapón de aceite');
@@ -191,10 +201,10 @@ export class Truck {
       const bm = beamMesh(16, 3.2, '#fff0cc', 1);
       bm.position.set(s * 0.68, 1.2, 2.46);
       bm.rotation.x = 0.06;
-      B.add(bm); this.beams.push(bm);
+      F.add(bm); this.beams.push(bm);
       const gl = glowSprite('#fff2d0', 0.9);
       gl.position.set(s * 0.68, 1.2, 2.5);
-      B.add(gl); this.glows.push(gl);
+      F.add(gl); this.glows.push(gl);
     }
     this.tailGlows = [];
     for (const s of [-1, 1]) {
@@ -209,6 +219,17 @@ export class Truck {
   }
 
   setPaint(c) { this.paint.color.set(c); }
+
+  // quitar o poner el frente completo (cofre, salpicaderas, parrilla, defensa y faros)
+  setFront(off) {
+    this.frontOff = !!off;
+    this.front.visible = !off;
+    // los hitboxes invisibles se apagan pasándolos a otra capa (el rayo solo ve la capa 0)
+    this.hoodHit.layers.set(off ? 1 : 0);
+    this.frontHits.forEach((h) => h.layers.set(off ? 1 : 0));
+    this.frontBackHit.layers.set(off ? 0 : 1);
+    if (off) this.host.hoodOpen = true; // sin cofre, el motor queda a la vista
+  }
 
   onPartsChanged() {
     const s = this.host.slot('susp');
@@ -453,7 +474,7 @@ export class Truck {
     this.wheelPivot.rotation.z = -this.steer * 2.5;
     // lights
     const batOk = st.batOk && st.charge > 3;
-    const lightsOn = this.lights && batOk;
+    const lightsOn = this.lights && batOk && !this.frontOff;
     this.headMat.emissiveIntensity = lightsOn ? 3 : 0;
     this.spots.forEach((s) => (s.intensity = lightsOn ? 160 : 0));
     if (this.beams) {
@@ -532,12 +553,13 @@ export class Truck {
   get gearName() { return GEARS[this.eng.gear]; }
 
   serialize() {
-    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake };
+    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
   }
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng);
     this._snap = true; this.vel.set(0, 0);
     this.blocks = d.blocks; this.tank = d.tank || 0; this.setPaint(d.paint); this.host.hoodOpen = d.hood; this.handbrake = d.hb ?? true;
+    this.setFront(!!d.frontOff);
   }
 }
 

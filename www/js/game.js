@@ -181,7 +181,7 @@ export class Game {
     this.truck.fluids = { oil: 0, coolant: 0, fuel: 0 };
     Object.assign(this.truck.eng, { running: false, rpm: 0, temp: 22, gear: 1, gasket: 100, block: 100, seized: false, choke: false });
     this.truck.blocks = [true, true, true, true];
-    this.truck.tank = 0; this.truck.ignition = false; this.truck.lights = false; this.truck.handbrake = true; this.truck.host.hoodOpen = false;
+    this.truck.tank = 0; this.truck.ignition = false; this.truck.lights = false; this.truck.handbrake = true; this.truck.host.hoodOpen = false; this.truck.setFront(false);
     this.truck.setPaint('#4d6a86');
     const susp = this.items.create('susp_serie');
     this.truck.host.install(this.truck.host.slot('susp'), susp);
@@ -675,6 +675,19 @@ export class Game {
       case 'door':
         if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; }
         this.enterTruck(); return;
+      case 'front': {
+        if (this.driving) return;
+        if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; }
+        if (st.equip !== 'wrench') { this.toast(T.frontOff ? 'Necesitas la llave para atornillar el frente.' : 'Necesitas la llave para desatornillar el frente.'); return; }
+        const off = !T.frontOff;
+        this.fade(() => {
+          T.setFront(off);
+          this.addMinutes(20);
+          this.audio.thud(0.5);
+          this.toast(off ? 'Quitaste el frente: cofre, salpicaderas, parrilla y faros. El motor quedó a la vista.' : 'Pusiste el frente otra vez.');
+        });
+        return;
+      }
       case 'hood': {
         const host = hit.car ? hit.car.host : T.host;
         host.hoodOpen = !host.hoodOpen; this.audio.thud(0.3); return;
@@ -1380,6 +1393,7 @@ export class Game {
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
+      else if (k === 'front') txt = this.truck.frontOff ? `[E] Poner el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}` : `[E] Quitar el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}`;
       else if (k === 'switch') txt = `[E] ${tg.hit.label} · ${st.homeLights && st.homeLights[tg.hit.data.light] ? 'prendido' : 'apagado'}`;
       else txt = `[E] ${tg.hit.label}`;
     } else if (tg.kind === 'npc') txt = `[E] Hablar${tg.npc?.name ? ' con ' + tg.npc.name : ''}`;
