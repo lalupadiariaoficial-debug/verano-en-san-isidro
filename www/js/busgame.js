@@ -108,7 +108,7 @@ export const BusGame = {
     this.player.yaw = 0; this.player.pitch = -0.05;
     if (!this.state.bus.toldDrive) {
       this.state.bus.toldDrive = true;
-      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha · Cambio ▲▼ (R N D) · Puertas · Clima · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puertas · V clima · L luces · Espacio freno de mano · E levantarse');
+      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha (arriba) · volante, Acelerar y Frenar · Cambio ▲▼ (R N D) · Puertas · Clima · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puertas · V clima · L luces · Espacio freno de mano · E levantarse');
     }
   },
   busStand() {

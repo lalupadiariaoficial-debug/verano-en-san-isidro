@@ -141,6 +141,15 @@ table.chk td:last-child{text-align:right;font-family:"Barlow Condensed";font-wei
 #tLook{position:absolute;inset:0}
 #tJoy{position:absolute;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,14,.25);left:120px;top:calc(100% - 130px);pointer-events:none;opacity:.55;transition:opacity .15s}
 #tJoy.on{opacity:1}
+#tWheel{position:absolute;left:max(22px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:170px;height:170px;display:none;opacity:.7;transition:opacity .15s}
+body.tDrive #tWheel{display:block}body.tDrive #tJoy{display:none}
+#tWheel.on{opacity:1}
+#tWheel .rim{position:absolute;inset:0;border-radius:50%;border:16px solid rgba(30,32,36,.75);box-shadow:0 0 0 2px rgba(255,255,255,.45),inset 0 0 0 2px rgba(255,255,255,.3),0 3px 10px rgba(0,0,0,.45)}
+#tWheel .rim b{position:absolute;left:50%;top:50%;width:62px;height:12px;margin:-6px 0 0 0;background:rgba(30,32,36,.8);transform-origin:0 50%}
+#tWheel .rim .sp1{transform:rotate(180deg)}#tWheel .rim .sp2{transform:rotate(0deg)}#tWheel .rim .sp3{transform:rotate(90deg)}
+#tWheel .rim i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;background:rgba(40,42,46,.9);border:2px solid rgba(255,210,122,.7)}
+#tWheel .rim::before{content:"";position:absolute;left:50%;top:-16px;width:8px;height:16px;margin-left:-4px;background:#ffd27a;border-radius:2px}
+.tTop .crank{background:rgba(194,86,42,.6)!important;border-color:#e07a4a!important}
 #tJoy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 8px rgba(0,0,0,.4)}
 #touch button{min-height:0;padding:0;border-radius:50%;background:rgba(14,16,18,.5);border:1.5px solid rgba(255,255,255,.4);color:#fff;font:600 14px/1.05 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.7);touch-action:none;-webkit-tap-highlight-color:transparent}
 #touch button.press,#touch button.on{background:rgba(255,210,122,.45);border-color:#ffd27a}
@@ -170,7 +179,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
 #rotate{display:none;position:fixed;inset:0;background:#0d1117;place-items:center;text-align:center;padding:24px;z-index:5}
 #rotate p{font:600 22px/1.3 "Barlow Condensed";margin:0 0 16px}
 @media (orientation:portrait){body.touch:not(.rotOk) #rotate{display:grid}}
-@media (max-height:420px){.tPad{grid-template-columns:repeat(4,50px);grid-auto-rows:50px;gap:6px}.tPad button{width:50px;height:50px;font-size:13px}.tPad button.big{width:106px;height:106px;font-size:18px!important}body.touch #needs{top:56px;width:120px}}
+@media (max-height:420px){.tPad{grid-template-columns:repeat(4,50px);grid-auto-rows:50px;gap:6px}.tPad button{width:50px;height:50px;font-size:13px}.tPad button.big{width:106px;height:106px;font-size:18px!important}body.touch #needs{top:56px;width:120px}#tWheel{width:140px;height:140px}#tWheel .rim b{width:50px}}
 @media(max-height:500px){#start h1{font-size:46px}#start h1 span{font-size:19px}#start p.lead{display:none}#start{padding:20px 28px}}
 @media(max-width:600px){#needs{width:160px}#dash{width:220px}#spd{font-size:40px}#clock{font-size:30px}}
 </style>
@@ -230,7 +239,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <h2>Pausa</h2>
     <button id="btnResume" class="primary">Continuar</button>
     <button id="btnSave">Guardar partida</button>
-    <button id="btnTow">Grúa: traer la moto o la camioneta a tu casa</button>
+    <button id="btnTow">Grúa: traer vehículos o ir a tu casa</button>
     <button id="btnUnstick">Desatorarme (si no te puedes mover)</button>
     <button id="btnQuality">Gráficos: alto</button>
     <button id="btnHelp">Controles</button>
@@ -289,7 +298,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
       <div>Puedes llevar una pieza o caja en la mano mientras manejas.</div>
     </div>
     <div><h4>En teléfono</h4>
-      <div>Mitad izquierda: palanca para caminar, acelerar, frenar y girar.</div>
+      <div>A pie: mitad izquierda es la palanca para caminar. Manejando: volante abajo a la izquierda, botones Acelerar y Frenar a la derecha; Marcha aparece arriba solo con el motor apagado.</div>
       <div>Mitad derecha: arrastra para mirar.</div>
       <div><b>Usar</b> = E · <b>Acción</b> = clic (mantén para verter) · <b>Aflojar</b> = clic derecho · <b>Soltar</b> = G.</div>
       <div><b>Herram.</b> cambia entre manos, llave y hacha. En la camioneta: <b>Marcha</b> (mantén), <b>Llave</b>, <b>Ahogador</b> y cambios.</div>

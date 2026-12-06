@@ -868,7 +868,7 @@ export class Game {
     Mo.on = Mo.fuel > 0;
     this.audio.click();
     if (Mo.fuel <= 0) this.toast('La moto no tiene gasolina. Trae un bidón y sostén clic sobre el tanque.');
-    else this.toast(this.touch.enabled ? 'Moto: palanca para acelerar, frenar y girar · Luces · Bajar' : 'Moto: W acelerar · S/Espacio frenar · A D girar · L luces · K apagar · E bajar');
+    else this.toast(this.touch.enabled ? 'Moto: volante para girar · Acelerar · Frenar · Luces · Bajar' : 'Moto: W acelerar · S/Espacio frenar · A D girar · L luces · K apagar · E bajar');
     if (this.state.held) this.toast(`Llevas ${this.state.held.def.name} contigo.`);
   }
   dismountMoto() {
@@ -957,7 +957,7 @@ export class Game {
     if (this.jackItem()) { this.toast('Primero baja y quita el gato de la camioneta.'); return; }
     this.driving = true;
     this.player.pitch = 0; this.player.yaw = 0;
-    this.toast(this.touch && this.touch.enabled ? 'Llave, luego mantén Marcha para arrancar · palanca: acelerar, frenar y girar · Cambio ▲▼ · Bajar' : 'Q: marcha (mantener) · K: llave · H: ahogador · R/F: cambios · Espacio: freno de mano · L: luces · E: bajar');
+    this.toast(this.touch && this.touch.enabled ? 'Llave, luego mantén Marcha (arriba) para arrancar · volante, Acelerar y Frenar · Cambio ▲▼ · Bajar' : 'Q: marcha (mantener) · K: llave · H: ahogador · R/F: cambios · Espacio: freno de mano · L: luces · E: bajar');
   }
   exitTruck() {
     const T = this.truck;
@@ -1227,6 +1227,7 @@ export class Game {
       { label: 'Traer la moto', primary: true, disabled: dm < 15, fn: () => this.tow('moto') },
       { label: 'Traer la camioneta', disabled: dt < 15, fn: () => this.tow('truck') },
       ...(hasBus ? [{ label: 'Traer el autobús', disabled: db < 15, fn: () => this.tow('bus') }] : []),
+      { label: 'Ir yo a la casa', fn: () => this.goHome() },
       { label: 'Cancelar' },
     ]);
   }
@@ -1261,6 +1262,21 @@ export class Game {
         this.toast('La grúa dejó la camioneta en la cochera.');
       }
       this.addMinutes(60);
+    });
+  }
+  // te lleva a ti a la casa (aparece en el porche)
+  goHome() {
+    if (this.under) this.exitUnder();
+    if (this.riding) this.dismountMoto();
+    if (this.driving) this.exitTruck();
+    if (this.riding || this.driving) return; // va muy rápido: primero frena
+    if (this.busMode === 'drive' && this.bus.speed > 2) { this.toast('Detén el autobús primero.'); return; }
+    this.busForceOut();
+    this.fade(() => {
+      const p = this.world.spots.porch;
+      this.player.pos.set(p.x, this.world.groundAt(p.x, p.z) + 0.05, p.z);
+      this.player.vy = 0;
+      this.toast('Llegaste a tu casa.');
     });
   }
   fade(fn) {
