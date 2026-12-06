@@ -752,6 +752,35 @@ export class Game {
     const l = this.truck.toLocal(x, z);
     return Math.abs(l.x) < 1.3 && Math.abs(l.z) < 2.9;
   }
+  // Saca al personaje si quedó atrapado dentro de algo (botón de la pausa)
+  unstick() {
+    if (this.riding) { this.moto.v = 0; this.dismountMoto(); }
+    if (this.driving) { this.truck.vel.set(0, 0); this.driving = false; }
+    const W = this.world, P = this.player, out = [];
+    const free = (x, z) => {
+      const y = W.groundAt(x, z, P.pos.y + 1.5);
+      W.boxes.query(x, z, 1.2, out);
+      for (const b of out) if (!(b.y1 < y + 0.45 || b.y0 > y + 1.75) && x > b.x0 - 0.45 && x < b.x1 + 0.45 && z > b.z0 - 0.45 && z < b.z1 + 0.45) return null;
+      W.circles.query(x, z, 2, out);
+      for (const c of out) if (Math.hypot(x - c.x, z - c.z) < c.r + 0.45) return null;
+      const l = this.truck.toLocal(x, z);
+      if (Math.abs(l.x) < 1.4 && Math.abs(l.z) < 3) return null;
+      if (W.isWater(x, z, -0.5)) return null;
+      return y;
+    };
+    for (let r = 0; r <= 12; r += 0.5) {
+      const n = Math.max(1, Math.round(r * 6));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r;
+        const y = free(x, z);
+        if (y !== null) { P.pos.set(x, y, z); P.vy = 0; this.toast('Listo, te moví a un lugar libre.'); return; }
+      }
+    }
+    const S = this.world.spots.playerStart;
+    P.pos.set(S.x, S.y, S.z); P.vy = 0;
+    this.toast('Te regresamos a la casa.');
+  }
+
   motoLights() { this.moto.lights = !this.moto.lights; this.audio.click(); }
   motoEngine() {
     const Mo = this.moto;

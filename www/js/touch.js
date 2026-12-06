@@ -16,7 +16,16 @@ export class Touch {
     this.look = { id: null, x: 0, y: 0 };
     this.mode = '';
     this.build();
-    const vis = () => { this.root.hidden = !this.active(); requestAnimationFrame(vis); };
+    // si aparece una ventana (tienda, mapa, libreta...) los dedos dejan de llegar a la palanca:
+    // se sueltan solos para que no se quede "pegada"
+    const vis = () => {
+      const on = this.active();
+      if (!on && (this.joy.id !== null || this.look.id !== null)) this.releaseAll();
+      this.root.hidden = !on;
+      requestAnimationFrame(vis);
+    };
+    addEventListener('blur', () => this.releaseAll());
+    document.addEventListener('visibilitychange', () => this.releaseAll());
     vis();
     // pantalla completa y horizontal al empezar
     for (const id of ['btnNew', 'btnContinue', 'btnResume']) {
@@ -132,7 +141,8 @@ export class Touch {
       e.preventDefault();
       if (!this.active()) return;
       try { look.setPointerCapture(e.pointerId); } catch (_) {}
-      if (e.clientX < innerWidth * 0.42 && this.joy.id === null) {
+      if (e.clientX < innerWidth * 0.42) {
+        // un dedo nuevo en la mitad izquierda siempre toma la palanca
         Object.assign(this.joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
         joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px';
         joyEl.classList.add('on');
@@ -161,9 +171,21 @@ export class Touch {
     };
     look.addEventListener('pointerup', end);
     look.addEventListener('pointercancel', end);
+    look.addEventListener('lostpointercapture', end);
   }
 
   active() { const g = this.g; return g.started && !g.paused && !g.openScreen; }
+
+  releaseAll() {
+    if (!this.joy) return;
+    this.joy.id = null; this.joy.x = this.joy.y = 0;
+    this.look.id = null;
+    if (this.knob) this.knob.style.transform = '';
+    if (this.joyEl) this.joyEl.classList.remove('on');
+    const I = this.g.input;
+    I.fwd = I.back = I.left = I.right = I.lmb = I.rmb = I.key = I.jump = false;
+    if (this.root) this.root.querySelectorAll('.press').forEach((b) => b.classList.remove('press'));
+  }
 
   // se llama cada cuadro desde el juego
   update() {
