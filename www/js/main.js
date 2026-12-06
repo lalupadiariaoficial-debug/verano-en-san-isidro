@@ -16,6 +16,10 @@ async function boot() {
   $('menuBtns').hidden = false;
   $('btnContinue').disabled = !game.hasSave();
   checkUpdate();
+  // continuar solo después de recuperar los gráficos
+  let auto = false;
+  try { auto = sessionStorage.getItem('verano_autocontinue') === '1'; sessionStorage.removeItem('verano_autocontinue'); } catch (e) { /* nada */ }
+  if (auto && game.hasSave()) { game.start(true); game.toast('Se recuperaron los gráficos. Tu partida continúa donde estabas.'); }
   if (window.AndroidApp) { $('btnUpdPause').hidden = false; $('btnUpdPause').onclick = () => { game.save(); checkUpdate(true, 'updBoxPause'); }; }
   $('btnNew').onclick = () => game.start(false);
   $('btnContinue').onclick = () => game.start(true);

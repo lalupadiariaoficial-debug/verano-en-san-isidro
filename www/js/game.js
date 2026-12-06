@@ -41,6 +41,10 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
+    // Android puede quitarle la memoria de gráficos al juego (al cambiar de app, por falta de memoria...).
+    // Entonces la imagen se congela aunque el juego siga corriendo: guardamos y recargamos.
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.recoverGraphics('contexto perdido'); });
+    this.renderFails = 0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -203,14 +207,14 @@ export class Game {
     setTimeout(() => this.toast('Afuera de la cochera está la moto del abuelo: sí arranca. Úsala para ir al pueblo por refacciones.'), 6000);
   }
 
-  save() {
+  save(silent) {
     if (!this.state) return;
     const st = this.state;
     const d = {
       v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: this.player.pos.toArray(), yaw: this.player.yaw, driving: this.driving },
       truck: this.truck.serialize(), moto: this.moto.serialize(), items: this.items.serialize(),
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); this.toast('Partida guardada.'); } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); if (!silent) this.toast('Partida guardada.'); } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
   }
   hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
   load() {
@@ -1391,7 +1395,7 @@ export class Game {
     this.roomLights.forEach((l) => (l.intensity = lamps ? 6 : 1.2));
     // env map refresh
     this._envT = (this._envT ?? 99) + (dt || 0.016);
-    if (this._envT > 8 || this._lastE === undefined || Math.abs(this._lastE - e) > 0.08) {
+    if (this._envT > (this.touch && this.touch.enabled ? 30 : 8) || this._lastE === undefined || Math.abs(this._lastE - e) > 0.08) {
       this._envT = 0; this._lastE = e;
       if (this.envRT) this.envRT.dispose();
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 1, 10000);
@@ -1399,7 +1403,28 @@ export class Game {
     }
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() {
+    if (this.recovering) return;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      this.renderFails = 0;
+    } catch (e) {
+      console.error(e);
+      if (++this.renderFails >= 3) this.recoverGraphics(e.message);
+    }
+  }
+  recoverGraphics(why) {
+    if (this.recovering) return;
+    this.recovering = true;
+    console.warn('Recuperando gráficos:', why);
+    const playing = this.started && this.state;
+    if (playing) { try { this.save(true); } catch (e) { /* sin guardado */ } }
+    document.getElementById('fade').classList.add('on');
+    const msg = document.getElementById('recoverMsg');
+    if (msg) msg.hidden = false;
+    try { if (playing) sessionStorage.setItem('verano_autocontinue', '1'); } catch (e) { /* nada */ }
+    setTimeout(() => location.reload(), 900);
+  }
   resize() {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();

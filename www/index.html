@@ -62,6 +62,7 @@ button:disabled{opacity:.4;cursor:default}
 #ind i.on{background:#3a6a3a}#ind i.red{background:#a8281a}#ind i.amb{background:#a8781a}
 #fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s;pointer-events:none}
 #fade.on{opacity:1}
+#recoverMsg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 22px "Barlow Condensed",sans-serif;color:#f4efe4;text-align:center;z-index:10}
 
 /* screens */
 .screen{position:fixed;inset:0;display:grid;place-items:center;padding:16px}
@@ -184,6 +185,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
 </div>
 <div id="touch" hidden></div>
 <div id="fade"></div>
+<div id="recoverMsg" hidden>Recuperando los gráficos... tu partida se guardó.</div>
 <div id="rotate"><div><p>Gira tu teléfono en horizontal para jugar mejor.</p><button id="rotateOk">Jugar así</button></div></div>
 
 <div id="start" class="screen">
