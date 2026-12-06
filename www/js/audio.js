@@ -34,15 +34,20 @@ export class Audio {
     this.cGain = ctx.createGain(); this.cGain.gain.value = 0;
     const cs = ctx.createBufferSource(); cs.buffer = this.noise; cs.loop = true;
     const cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 900;
+    // el pulso del motor de arranque va en una etapa aparte, antes del volumen,
+    // para que con el volumen en cero no se escuche nada
     this.cLfo = ctx.createOscillator(); this.cLfo.frequency.value = 9;
-    const lfoG = ctx.createGain(); lfoG.gain.value = 0.25;
-    this.cLfo.connect(lfoG); lfoG.connect(this.cGain.gain);
-    cs.connect(cf); cf.connect(this.cGain); this.cGain.connect(this.master);
+    const pulse = ctx.createGain(); pulse.gain.value = 0.6;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.4;
+    this.cLfo.connect(lfoG); lfoG.connect(pulse.gain);
+    cs.connect(cf); cf.connect(pulse); pulse.connect(this.cGain); this.cGain.connect(this.master);
     cs.start(); this.cLfo.start();
     // ambient wind
     const ws = ctx.createBufferSource(); ws.buffer = this.noise; ws.loop = true;
-    const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 350;
-    this.wGain = ctx.createGain(); this.wGain.gain.value = 0.05;
+    const wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 600; wf.Q.value = 0.5;
+    this.wf = wf;
+    this.wGain = ctx.createGain(); this.wGain.gain.value = 0.02;
+    this.gust = 0;
     ws.connect(wf); wf.connect(this.wGain); this.wGain.connect(this.master); ws.start();
     this.crickets = 0;
     this.ok = true;
@@ -92,7 +97,11 @@ export class Audio {
   }
   ambient(dt, night, indoor) {
     if (!this.ok) return;
-    this.wGain.gain.setTargetAtTime(indoor ? 0.015 : 0.05, this.ctx.currentTime, 0.5);
+    // viento suave con ráfagas lentas
+    this.gust += dt;
+    const g = 0.5 + 0.5 * Math.sin(this.gust * 0.31) * Math.sin(this.gust * 0.17 + 1.3);
+    this.wGain.gain.setTargetAtTime(indoor ? 0.006 : 0.008 + 0.022 * g, this.ctx.currentTime, 0.8);
+    this.wf.frequency.setTargetAtTime(450 + 400 * g, this.ctx.currentTime, 0.8);
     this.crickets -= dt;
     if (this.crickets <= 0) {
       if (night) { for (let i = 0; i < 3; i++) setTimeout(() => this.blip(4200 + Math.random() * 300, 0.04, 'sine', 0.015), i * 70); this.crickets = 0.4 + Math.random() * 0.8; }

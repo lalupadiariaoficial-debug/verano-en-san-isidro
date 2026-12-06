@@ -1128,7 +1128,7 @@ export class Game {
     let dt = Math.min(0.05, this.clock.getDelta());
     const t = performance.now() / 1000;
     if (!this.started) { this.attract(t); this.render(); return; }
-    if (this.paused || this.openScreen) { this.render(); this.audio.engine(false, 0, 0); return; }
+    if (this.paused || this.openScreen) { this.render(); this.audio.engine(false, 0, 0); this.audio.crank(false); this.audio.pour(false); return; }
     this.update(dt, t);
     this.render();
   }
