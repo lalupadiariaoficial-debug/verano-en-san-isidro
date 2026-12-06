@@ -199,6 +199,15 @@ export const DEFS = {
   lena: { name: 'Atado de leña', kind: 'lena', price: 0, size: [0.5, 0.4, 0.55], build: () => { const g = grp(); for (let i = 0; i < 7; i++) g.add(mesh(box(0.11, 0.11, 0.55), M.wood, -0.18 + (i % 4) * 0.12, -0.12 + Math.floor(i / 4) * 0.12, 0, 0, 0, (i % 3) * 0.2)); g.add(mesh(new THREE.TorusGeometry(0.22, 0.008, 4, 16), M.rubber, 0, 0, 0)); return g; } },
   paquete: { name: 'Paquete', kind: 'paquete', price: 0, size: [0.4, 0.3, 0.3], build: () => grp(mesh(box(0.4, 0.3, 0.3), M.cardboard), mesh(box(0.41, 0.04, 0.31), pm().paper, 0, 0, 0)) },
   caja: { name: 'Caja de pedido', kind: 'caja', price: 0, size: [0.55, 0.4, 0.45], build: () => grp(mesh(box(0.55, 0.4, 0.45), M.cardboard)) },
+  camilla: {
+    name: 'Camilla de mecánico', kind: 'camilla', price: 650, size: [0.5, 0.14, 1.05],
+    build: () => grp(
+      mesh(box(0.46, 0.035, 1.0), M.redPaint, 0, 0.015, 0),
+      mesh(box(0.4, 0.03, 0.82), M.blackPlastic, 0, 0.045, -0.05),
+      mesh(box(0.3, 0.05, 0.16), M.blackPlastic, 0, 0.06, 0.4),
+      ...[[-0.19, -0.42], [0.19, -0.42], [-0.19, 0.42], [0.19, 0.42], [-0.19, 0], [0.19, 0]].map(([x, z]) => mesh(cyl(0.03, 0.03, 0.025, 8), M.rubber, x, -0.035, z, 0, 0, Math.PI / 2)),
+    ),
+  },
   gato: {
     name: 'Gato hidráulico', kind: 'gato', price: 850, size: [0.3, 0.2, 0.62],
     build: () => {

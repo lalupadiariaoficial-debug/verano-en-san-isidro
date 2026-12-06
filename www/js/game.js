@@ -24,12 +24,14 @@ const SHOPS = {
   gasolinera: { name: 'Tiendita de la gasolinera', items: ['torta', 'refresco', 'agua', 'cafe', 'aceite', 'anticongelante', 'bidon'] },
   refacciones: {
     name: 'Refacciones El Pistón',
-    items: ['empaque', 'culata', 'tapa', 'bujia', 'cables', 'distribuidor', 'admision', 'carb', 'filtro_aire', 'escape_mult', 'escape', 'bomba_agua', 'alternador', 'banda', 'radiador', 'manguera_sup', 'manguera_inf', 'marcha', 'bateria', 'bomba_gas', 'filtro_aceite', 'tapon', 'llanta', 'aceite', 'anticongelante', 'bidon', 'gato',
+    items: ['empaque', 'culata', 'tapa', 'bujia', 'cables', 'distribuidor', 'admision', 'carb', 'filtro_aire', 'escape_mult', 'escape', 'bomba_agua', 'alternador', 'banda', 'radiador', 'manguera_sup', 'manguera_inf', 'marcha', 'bateria', 'bomba_gas', 'filtro_aceite', 'tapon', 'llanta', 'aceite', 'anticongelante', 'bidon', 'gato', 'camilla',
       'carb_doble', 'escape_dep', 'llanta_tt', 'susp_alta', 'faros', 'tanque', 'pintura_roja', 'pintura_azul', 'pintura_verde', 'pintura_negra', 'pintura_blanca'],
   },
 };
 // piezas de abajo del motor: solo se alcanzan con el frente levantado con el gato
 const UNDER = ['tapon', 'filtro_aceite'];
+// minutos de juego por segundo real (antes 1.0: un día duraba 24 min; ahora ~72 min)
+const TIME_RATE = 1 / 3;
 const MOTO_POS = [-738, 690, Math.PI];
 const FUEL_PRICE = 24.5;
 const TALLER_JOBS = [
@@ -205,11 +207,12 @@ export class Game {
     put('escape', 'behindGarage', 0, 0, Math.PI / 2);
     put('tapon', 'table', 0.3, 0.1);
     put('gato', 'garageFloorL', -0.2, -1.6, 0.3);
-    this.state.flags.jackGiven = true;
+    put('camilla', 'garageFloorL', 0.15, -0.3, 0.1);
+    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true;
     put('hacha', 'chop', 0, 0, 0.5);
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
     this.player.yaw = S.playerStart.ry + Math.PI; this.player.pitch = 0;
-    this.driving = false; this.riding = false;
+    this.driving = false; this.riding = false; this.under = null;
     this.moto.fuel = 6; this.moto.lights = false; this.moto.placeAt(...MOTO_POS);
     this.updateHeld();
     this.toast('Llegaste a la casa de verano de tu abuelo en San Isidro del Monte.');
@@ -248,7 +251,7 @@ export class Game {
       else if (o.loc.t === 'held') heldItem = it;
     }
     this.player.pos.fromArray(d.player.p); this.player.yaw = d.player.yaw;
-    this.driving = false; this.riding = false;
+    this.driving = false; this.riding = false; this.under = null;
     if (d.moto) this.moto.load(d.moto); else this.moto.placeAt(...MOTO_POS);
     if (heldItem) { this.state.held = heldItem; heldItem.loc = { t: 'held' }; }
     this.updateHeld();
@@ -260,6 +263,14 @@ export class Game {
         const sp = this.world.spots.garageFloorL, it = this.items.create('gato');
         this.items.placeWorld(it, sp.x, sp.y, sp.z - 1.6, 0.3);
         setTimeout(() => this.toast('Hay un gato hidráulico nuevo en la cochera.'), 1200);
+      }
+    }
+    if (!fl.creeperGiven) {
+      fl.creeperGiven = true;
+      if (![...this.items.all.values()].some((i) => i.id === 'camilla')) {
+        const sp = this.world.spots.garageFloorL, it = this.items.create('camilla');
+        this.items.placeWorld(it, sp.x, sp.y, sp.z - 0.3, 0.1);
+        setTimeout(() => this.toast('Hay una camilla de mecánico en la cochera: úsala para meterte abajo de la camioneta.'), 2600);
       }
     }
     this.toast('Partida cargada.');
@@ -412,7 +423,7 @@ export class Game {
         if (!host) continue;
         const s = host.slot(it.loc.slot);
         if (s.bay && !host.hoodOpen) continue;
-        if (host === this.truck.host && UNDER.includes(s.id) && !this.truck.frontUp()) { underBlocked = true; continue; }
+        if (host === this.truck.host && UNDER.includes(s.id) && !this.reachUnder()) { underBlocked = true; continue; }
         return { kind: 'bolt', item: it, bolt: ud.bolt, host, slot: s, point: h.point, dist: h.distance };
       }
       if (ud.item) {
@@ -422,7 +433,7 @@ export class Game {
           const host = this.hostOf(it); if (!host) continue;
           const s = host.slot(it.loc.slot);
           if (s.bay && !host.hoodOpen) continue;
-          if (host === this.truck.host && UNDER.includes(s.id) && !this.truck.frontUp()) { underBlocked = true; continue; }
+          if (host === this.truck.host && UNDER.includes(s.id) && !this.reachUnder()) { underBlocked = true; continue; }
           return { kind: 'part', item: it, host, slot: s, point: h.point, dist: h.distance };
         }
         return { kind: 'item', item: it, point: h.point, dist: h.distance };
@@ -496,6 +507,7 @@ export class Game {
       const it = tg.item;
       if (it.id === 'llaves') { st.hasKeys = true; this.items.destroy(it); this.toast('Tomaste las llaves de la camioneta.'); this.audio.click(); return; }
       if (it.id === 'gato' && it.data.on) { this.jackMenu(it); return; }
+      if (it.id === 'camilla' && this.nearTruckFor(it)) { this.enterUnder(it); return; }
       if (it.id === 'hacha') { st.tools.axe = true; st.equip = 'axe'; this.items.destroy(it); this.toast('Tomaste el hacha (tecla 3).'); return; }
       this.hold(it);
       return;
@@ -626,7 +638,7 @@ export class Game {
     const miss = t.host.missingReq(t.slot);
     if (miss.length) { this.toast('Antes necesitas instalar: ' + miss.map((id) => this.slotLabel(id)).join(', ')); return; }
     if (t.host === this.truck.host && t.slot.wheel !== undefined && !this.truck.supported(t.slot.wheel)) { this.toast('Levanta esa esquina con el gato para poder poner la llanta.'); return; }
-    if (t.host === this.truck.host && UNDER.includes(t.slot.id) && !this.truck.frontUp()) { this.toast('Levanta el frente con el gato para alcanzar abajo del motor.'); return; }
+    if (t.host === this.truck.host && UNDER.includes(t.slot.id) && !this.reachUnder()) { this.toast('Métete abajo con la camilla (o levanta el frente con el gato) para alcanzar abajo del motor.'); return; }
     this.state.held = null;
     this.updateHeld();
     it.mesh.scale.setScalar(1);
@@ -858,6 +870,7 @@ export class Game {
 
   // ------------------------------------------------------------------ truck enter/exit
   enterTruck() {
+    if (this.under) return;
     if (this.jackItem()) { this.toast('Primero baja y quita el gato de la camioneta.'); return; }
     this.driving = true;
     this.player.pitch = 0; this.player.yaw = 0;
@@ -955,6 +968,61 @@ export class Game {
       this.toast(to === 'home' ? 'Te bajaste en la parada del camino a la casa.' : 'Llegaste a la plaza de San Isidro.');
     });
   }
+  // ---------- camilla: acostarse y meterse abajo de la camioneta ----------
+  reachUnder() { return this.truck.frontUp() || !!this.under; }
+  nearTruckFor(it) {
+    if (this.driving || this.riding) return false;
+    const p = it.mesh.getWorldPosition(this.tmpV3 || (this.tmpV3 = new THREE.Vector3()));
+    const l = this.truck.toLocal(p.x, p.z);
+    return Math.abs(l.x) < 2.6 && Math.abs(l.z) < 3.6;
+  }
+  enterUnder(it) {
+    if (this.state.held) { this.toast('Suelta lo que traes primero (G).'); return; }
+    const T = this.truck, P = this.player;
+    const l = T.toLocal(P.pos.x, P.pos.z);
+    // empiezas abajo del motor, entrando por el lado donde estabas
+    const side = l.x >= 0 ? 1 : -1;
+    this.fade(() => {
+      this.under = { item: it, lx: side * 0.15, lz: clamp(l.z, -1.9, 1.85), side };
+      it.loc = { t: 'world' };
+      P.pitch = 1.15; P.yaw = T.yaw + Math.PI; // boca arriba, viendo hacia el motor
+      this.toast(this.touch && this.touch.enabled ? 'Estás abajo de la camioneta. Muévete con la palanca · Saltar: salir.' : 'Estás abajo de la camioneta. Muévete con WASD · Espacio: salir.');
+    });
+  }
+  exitUnder() {
+    const U = this.under; if (!U) return;
+    const T = this.truck, P = this.player;
+    this.under = null;
+    const side = U.lx >= 0 ? 1 : -1;
+    const w = T.toWorld(side * 1.45, U.lz);
+    P.pos.set(w.x, this.world.groundAt(w.x, w.z, T.pos.y + 0.5), w.z);
+    P.vy = 0; P.pitch = 0; P.yaw = T.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + Math.PI;
+    const c = T.toWorld(side * 1.15, U.lz);
+    this.items.placeWorld(U.item, c.x, this.world.groundAt(c.x, c.z, T.pos.y + 0.5), c.z, T.yaw);
+    this.audio.thud(0.2);
+  }
+  updateUnder(dt) {
+    const U = this.under, T = this.truck, P = this.player, I = this.input;
+    if (I.jump) { I.jump = false; this.exitUnder(); return; }
+    // moverse rodando: según hacia dónde ves, pero en el plano de la camioneta
+    const f = (I.fwd ? 1 : 0) - (I.back ? 1 : 0), s = (I.right ? 1 : 0) - (I.left ? 1 : 0);
+    if (f || s) {
+      const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), L = Math.hypot(f, s), sp = 0.9;
+      const mx = ((-sy * f + cy * s) / L) * sp * dt, mz = ((-cy * f - sy * s) / L) * sp * dt;
+      const c = Math.cos(T.yaw), si = Math.sin(T.yaw);
+      U.lx = clamp(U.lx + mx * c - mz * si, -1.25, 1.25);
+      U.lz = clamp(U.lz + mx * si + mz * c, -2.3, 2.5);
+    }
+    const w = T.toWorld(U.lx, U.lz);
+    const gy = this.world.groundAt(w.x, w.z, T.pos.y + 0.5);
+    P.pos.set(w.x, gy, w.z); P.moving = 0;
+    U.item.mesh.position.set(w.x, gy + U.item.def.size[1] / 2 + 0.002, w.z);
+    U.item.mesh.rotation.set(0, T.yaw, 0);
+    this.camera.position.set(w.x, gy + 0.24, w.z);
+    this.camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+    I.jump = false;
+  }
+
   // ---------- gato hidráulico ----------
   jackItem() { for (const it of this.items.all.values()) if (it.id === 'gato' && it.data.on) return it; return null; }
   // puntos donde se pone el gato (abajo del chasis, junto a cada llanta, sin chocar con los bloques)
@@ -1320,7 +1388,7 @@ export class Game {
   update(dt, t) {
     const st = this.state, T = this.truck, P = this.player;
     // time
-    const gm = dt * 1.0;
+    const gm = dt * TIME_RATE;
     const before = this.day;
     st.minutes += gm;
     this.simMinutes(gm * (P.moving > 5 ? 1.5 : 1));
@@ -1379,6 +1447,8 @@ export class Game {
       const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(P.pitch, -1.0, 0.8), clamp(P.yaw, -1.9, 1.9), 0, 'YXZ'));
       this.camera.quaternion.copy(q).multiply(look);
       P.pos.set(T.pos.x, T.pos.y, T.pos.z);
+    } else if (this.under) {
+      this.updateUnder(dt);
     } else {
       const obs = [{ obb: { toLocal: (x, z) => T.toLocal(x, z), toWorld: (x, z) => T.toWorld(x, z), hx: 0.98, hz: 2.55, cz: -0.05, top: T.pos.y + 1.6 } }, ...dyn];
       if (this.customer) { const c = this.customer.root; const cyw = c.rotation.y; obs.push({ obb: { toLocal: (x, z) => { const dx = x - c.position.x, dz = z - c.position.z; return { x: dx * Math.cos(cyw) - dz * Math.sin(cyw), z: dx * Math.sin(cyw) + dz * Math.cos(cyw) }; }, toWorld: (lx, lz) => ({ x: c.position.x + lx * Math.cos(cyw) + lz * Math.sin(cyw), z: c.position.z - lx * Math.sin(cyw) + lz * Math.cos(cyw) }), hx: 0.88, hz: 2.2, cz: 0, top: c.position.y + 1.3 } }); }
@@ -1419,7 +1489,7 @@ export class Game {
     const st = this.state, S = this.world.spots;
     this.fade(() => {
       if (st.held) this.drop();
-      this.driving = false; this.riding = false;
+      this.driving = false; this.riding = false; this.under = null;
       this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
       this.addMinutes(10 * 60, true);
       st.needs.energy = 70; st.needs.health = Math.max(st.needs.health, 50); st.needs.hunger = Math.max(st.needs.hunger, 30); st.needs.thirst = Math.max(st.needs.thirst, 30);
@@ -1467,6 +1537,7 @@ export class Game {
     } else if (tg.kind === 'item') {
       txt = `[E] Tomar ${tg.item.def.name}${this.itemExtra(tg.item)}`;
       if (tg.item.id === 'gato' && tg.item.data.on) txt = `[E] Gato hidráulico: subir o bajar la camioneta`;
+      if (tg.item.id === 'camilla' && this.nearTruckFor(tg.item)) txt = '[E] Acostarte en la camilla y meterte abajo de la camioneta';
       if (tg.item.id === 'tronco' && st.equip === 'axe' && tg.item.data.onBlock) txt = `[Clic] Partir tronco (${3 - (tg.item.data.hits || 0)} golpes)`;
     } else if (tg.kind === 'hit') {
       const k = tg.hit.key;
@@ -1477,7 +1548,7 @@ export class Game {
       else if (k === 'front') txt = this.truck.frontOff ? `[E] Poner el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}` : `[E] Quitar el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}`;
       else if (k === 'switch') txt = `[E] ${tg.hit.label} · ${st.homeLights && st.homeLights[tg.hit.data.light] ? 'prendido' : 'apagado'}`;
       else txt = `[E] ${tg.hit.label}`;
-    } else if (tg.kind === 'under') txt = 'Levanta el frente con el gato para alcanzar abajo del motor';
+    } else if (tg.kind === 'under') txt = 'Métete abajo con la camilla o levanta el frente con el gato para alcanzar abajo del motor';
     else if (tg.kind === 'npc') txt = `[E] Hablar${tg.npc?.name ? ' con ' + tg.npc.name : ''}`;
     if (!txt && it) {
       if (it.def.kind === 'food' || it.def.kind === 'drink') txt = '[Clic] Consumir  ·  [G] Soltar';
@@ -1486,6 +1557,7 @@ export class Game {
       else if (it.def.kind === 'pintura') txt = this.truck.pos.distanceTo(this.player.pos) < 4 ? '[Clic] Pintar la camioneta' : 'Acércate a la camioneta para pintarla';
       else txt = '[G] Soltar';
     }
+    if (this.under && !txt) txt = '[Espacio] Salir de abajo de la camioneta';
     if (txt && this.touch && this.touch.enabled) txt = this.touch.label(txt);
     if (el.textContent !== txt) el.textContent = txt;
     el.style.opacity = txt ? 1 : 0;
@@ -1673,10 +1745,11 @@ export class Game {
       <li><b>Combustible:</b> múltiple de admisión → carburador → filtro de aire. Bomba de gasolina al costado del bloque.</li>
       <li><b>Escape:</b> múltiple de escape, luego el tubo con mofle por debajo (agáchate con C).</li>
       <li><b>Enfriamiento:</b> radiador al frente, bomba de agua, alternador, banda, manguera superior e inferior. Llena con anticongelante.</li>
-      <li><b>Lubricación:</b> tapón del cárter y filtro de aceite (por abajo: levanta el frente con el gato), luego 4 L de aceite por la tapa de punterías. Para cambiar el aceite, quita el tapón y se vacía.</li>
+      <li><b>Lubricación:</b> tapón del cárter y filtro de aceite (por abajo: métete con la camilla o levanta el frente con el gato), luego 4 L de aceite por la tapa de punterías. Para cambiar el aceite, quita el tapón y se vacía.</li>
       <li><b>Eléctrico:</b> marcha (abajo del lado derecho) y batería cargada.</li>
       <li><b>Llantas:</b> 4 llantas, 5 birlos cada una. Luego quita los bloques.</li>
       <li><b>Gato hidráulico:</b> está en la cochera. Tómalo, acércate a una llanta y haz clic para ponerlo abajo; úsalo (E) para subir o bajar esa esquina. Con la esquina arriba puedes quitar y poner la llanta. No se puede manejar con el gato puesto.</li>
+      <li><b>Camilla:</b> déjala junto a la camioneta y úsala (E) para meterte abajo. Muévete con WASD o la palanca; Espacio (Saltar) para salir.</li>
       <li><b>Arranque:</b> súbete, gira la llave (K), jala el ahogador si está frío (H) y mantén Q para dar marcha.</li></ol>
       <p class="hand">Todo tornillo flojo se puede caer con el camino. ¡Aprieta todo!</p></div>`;
     } else {

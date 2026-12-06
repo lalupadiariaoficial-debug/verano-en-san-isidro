@@ -224,6 +224,7 @@ export class Touch {
       .replace(/\[Clic der\.\/Rueda ↓\]/g, '[Aflojar]')
       .replace(/\[Clic\/Rueda ↑\]/g, '[Acción]')
       .replace(/\[Clic\]/g, '[Acción]')
+      .replace(/\[Espacio\]/g, '[Saltar]')
       .replace(/\[E\]/g, '[Usar]')
       .replace(/\[G\]/g, '[Soltar]')
       .replace(/saca la llave \(2\)/g, 'saca la llave (Herram.)');
