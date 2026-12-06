@@ -915,6 +915,42 @@ export class Game {
       this.toast(to === 'home' ? 'Te bajaste en la parada del camino a la casa.' : 'Llegaste a la plaza de San Isidro.');
     });
   }
+  // grúa: lleva la moto o la camioneta a la casa (por si moriste o la dejaste lejos)
+  towMenu() {
+    const P = this.player.pos, S = this.world.spots;
+    const dist = (v, x, z) => Math.round(Math.hypot(v.x - x, v.z - z));
+    const dm = dist(this.moto.pos, MOTO_POS[0], MOTO_POS[1]);
+    const dt = dist(this.truck.pos, S.truckStart.x, S.truckStart.z);
+    const far = (d) => (d < 15 ? 'ya está en la casa' : d >= 1000 ? `está a ${(d / 1000).toFixed(1)} km` : `está a ${d} m`);
+    this.modal('Grúa Hermanos Ríos', `<p>La grúa lleva tu vehículo hasta tu casa. Tarda como una hora.</p>
+      <p><b>Moto:</b> ${far(dm)}<br><b>Camioneta:</b> ${far(dt)}</p>`, [
+      { label: 'Traer la moto', primary: true, disabled: dm < 15, fn: () => this.tow('moto') },
+      { label: 'Traer la camioneta', disabled: dt < 15, fn: () => this.tow('truck') },
+      { label: 'Cancelar' },
+    ]);
+  }
+  tow(which) {
+    if (which === 'moto' && this.riding) this.dismountMoto();
+    if (which === 'truck' && this.driving) this.exitTruck();
+    this.fade(() => {
+      const S = this.world.spots;
+      if (which === 'moto') {
+        this.moto.on = false; this.moto.v = 0;
+        this.moto.placeAt(...MOTO_POS);
+        this.toast('La grúa dejó la moto afuera de la cochera.');
+      } else {
+        const T = this.truck, ts = S.truckStart;
+        T.eng.running = false; T.ignition = false; T.handbrake = true;
+        T.placeAt(ts.x, ts.z, Math.PI);
+        // si estabas parado donde va la camioneta, te hago a un lado
+        if (Math.hypot(this.player.pos.x - ts.x, this.player.pos.z - ts.z) < 4.5) {
+          const p = S.porch; this.player.pos.set(p.x, this.world.groundAt(p.x, p.z) + 0.05, p.z);
+        }
+        this.toast('La grúa dejó la camioneta en la cochera.');
+      }
+      this.addMinutes(60);
+    });
+  }
   fade(fn) {
     const f = $('fade');
     f.classList.add('on');

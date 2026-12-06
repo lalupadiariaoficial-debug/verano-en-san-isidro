@@ -71,7 +71,7 @@ export class Moto {
     mk(this.fork, cyl(0.085, 0.07, 0.1, 16), M.chrome, 0, 0.98, 0.0, Math.PI / 2, 0, 0);
     this.headMat = new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#ffe9b0', emissiveIntensity: 0, roughness: 0.2 });
     mk(this.fork, new THREE.CircleGeometry(0.07, 16), this.headMat, 0, 0.98, 0.052);
-    this.spot = new THREE.SpotLight('#fff1d0', 0, 70, 0.5, 0.5, 1.4);
+    this.spot = new THREE.SpotLight('#fff1d0', 0, 95, 0.56, 0.45, 1.2);
     this.spot.position.set(0, 0.98, 0.1);
     this.spot.target.position.set(0, 0.2, 12);
     this.fork.add(this.spot, this.spot.target);
@@ -224,7 +224,7 @@ export class Moto {
     } else this.rpm = Math.max(0, this.rpm - 4000 * dt);
     const lit = this.lights && riding;
     this.headMat.emissiveIntensity = lit ? 3 : 0;
-    this.spot.intensity = lit ? 110 : 0;
+    this.spot.intensity = lit ? 240 : 0;
     this.tailMat.emissiveIntensity = riding && (lit || brake) ? 2 : 0;
     const dk = NIGHT.u.value, tail = riding && (lit || brake);
     this.beam.material.uniforms.uOn.value = lit ? 1 : 0;

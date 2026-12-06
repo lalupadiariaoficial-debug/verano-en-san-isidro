@@ -25,6 +25,7 @@ async function boot() {
   $('btnContinue').onclick = () => game.start(true);
   $('btnResume').onclick = () => { game.resume(); game.lock(); };
   $('btnSave').onclick = () => game.save();
+  $('btnTow').onclick = () => { game.resume(); game.towMenu(); };
   $('btnUnstick').onclick = () => { game.unstick(); game.resume(); game.lock(); };
   $('btnQuality').onclick = () => { game.setQuality(game.quality === 'alto' ? 'bajo' : 'alto'); $('btnQuality').textContent = 'Gráficos: ' + game.quality; };
   $('btnHelp').onclick = () => { $('pause').hidden = true; game.notesTab = 'controls'; game.toggleScreen('notes'); game.paused = false; };

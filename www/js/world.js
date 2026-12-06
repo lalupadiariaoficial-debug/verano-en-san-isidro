@@ -187,6 +187,7 @@ export class World {
     this.buildVegetation();
     this.buildPowerLines();
     buildSignposts(this);
+    this.buildRoadLamps();
     this.buildGrass();
     progress(1);
   }
@@ -1338,6 +1339,58 @@ export class World {
         this.vegMeshes.push({ hi: pair[0], lo: pair[1], x: cx, z: cz });
       }
     }
+  }
+
+  // postes de luz a lo largo de la carretera y los caminos (el pueblo y la casa ya tienen los suyos)
+  buildRoadLamps() {
+    const B = new Batcher(), tmp = [];
+    const town = this.places.find((p) => p.kind === 'town');
+    const blocked = (x, z, self) => {
+      if (this.isWater(x, z, 1)) return true;
+      for (const f of this.footprints) if (x > f.x0 - 1.5 && x < f.x1 + 1.5 && z > f.z0 - 1.5 && z < f.z1 + 1.5) return true;
+      this.boxes.query(x, z, 2, tmp);
+      for (const b of tmp) if (x > b.x0 - 0.8 && x < b.x1 + 0.8 && z > b.z0 - 0.8 && z < b.z1 + 0.8) return true;
+      this.circles.query(x, z, 3, tmp);
+      for (const c of tmp) if (Math.hypot(x - c.x, z - c.z) < c.r + 1.2) return true;
+      // no plantarlo en medio de otro camino (cruces)
+      const rd = this.roadDist(x, z, 15);
+      const other = rd.p && rd.p.road;
+      return rd.d < (other && other !== self ? other.w / 2 + 1.2 : 1.0);
+    };
+    let n = 0;
+    for (const r of this.roads) {
+      if (r.type === 3) continue;
+      const step = 21; // ~42 m entre postes
+      for (let i = 4; i < r.pts.length - 2; i += step) {
+        const p = r.pts[i], q = r.pts[i + 1];
+        if (town && Math.hypot(p.x - town.x, p.z - town.z) < 215) continue;
+        if (Math.hypot(p.x + 762, p.z - 700) < 45) continue;
+        let tx = q.x - p.x, tz = q.z - p.z; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+        // del lado contrario a los postes de la luz eléctrica
+        let spot = null;
+        for (const off of [r.w / 2 + 1.3, r.w / 2 + 2.2]) {
+          for (const side of [1, -1]) {
+            const x = p.x + tz * off * side, z = p.z - tx * off * side;
+            if (!blocked(x, z, r)) { spot = { x, z, side, off }; break; }
+          }
+          if (spot) break;
+        }
+        if (!spot) continue;
+        const y = this.heightAt(spot.x, spot.z);
+        // el brazo apunta hacia el camino
+        const ax = -tz * spot.side, az = tx * spot.side; // dirección hacia el centro del camino
+        B.setBase(spot.x, y, spot.z, 0);
+        B.put(cyl(0.07, 0.11, 6.2, 6), M.metal, 0, 3.1, 0);
+        B.put(box(0.07, 0.07, 1.7), M.metal, ax * 0.8, 6.15, az * 0.8, 0, Math.atan2(ax, az), 0);
+        B.put(box(0.26, 0.1, 0.5), M.metalDark, ax * 1.6, 6.08, az * 1.6, 0, Math.atan2(ax, az), 0);
+        B.put(new THREE.SphereGeometry(0.11, 8, 6), M.lampOn, ax * 1.6, 5.98, az * 1.6);
+        this.lamps.push(new THREE.Vector3(spot.x + ax * 1.6, y + 5.8, spot.z + az * 1.6));
+        this.addCircle(spot.x, spot.z, 0.14);
+        n++;
+      }
+    }
+    B.build(this.group);
+    this.roadLamps = n;
   }
 
   buildPowerLines() {
