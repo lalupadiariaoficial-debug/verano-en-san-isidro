@@ -6,6 +6,7 @@ import { DEFS, BOLT_MAX, ghostFor, updateBoltVisual } from './parts.js';
 import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
+import { Trailer, BED as TBED } from './trailer.js';
 import { Touch } from './touch.js';
 import { NightLights } from './lights.js';
 import { Player } from './player.js';
@@ -32,6 +33,8 @@ const SHOPS = {
 const UNDER = ['tapon', 'filtro_aceite'];
 // minutos de juego por segundo real (antes 1.0: un día duraba 24 min; ahora ~72 min)
 const TIME_RATE = 1 / 3;
+// el remolque empieza al lado de la cochera, con la lanza hacia donde está la moto
+const TRAILER_POS = [-738.6, 702.5, Math.PI];
 const MOTO_POS = [-738, 690, Math.PI];
 const FUEL_PRICE = 24.5;
 const TALLER_JOBS = [
@@ -83,6 +86,7 @@ export class Game {
     this.items = new Items(this.scene);
     this.truck = new Truck(this.scene, this.world);
     this.moto = new Moto(this.scene, this.world);
+    this.trailer = new Trailer(this.scene, this.world);
     this.player = new Player(this.world);
     this.npcs = new NPCs(this.scene, this.world);
     this.traffic = new Traffic(this.scene, this.world);
@@ -214,6 +218,7 @@ export class Game {
     this.player.yaw = S.playerStart.ry + Math.PI; this.player.pitch = 0;
     this.driving = false; this.riding = false; this.under = null;
     this.moto.fuel = 6; this.moto.lights = false; this.moto.placeAt(...MOTO_POS);
+    this.trailer.placeAt(...TRAILER_POS); this.dragging = false;
     this.updateHeld();
     this.toast('Llegaste a la casa de verano de tu abuelo en San Isidro del Monte.');
     setTimeout(() => this.toast('Su vieja camioneta está desarmada en la cochera. Revisa la libreta (Tab).'), 2500);
@@ -225,7 +230,7 @@ export class Game {
     const st = this.state;
     const d = {
       v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: this.player.pos.toArray(), yaw: this.player.yaw, driving: this.driving },
-      truck: this.truck.serialize(), moto: this.moto.serialize(), items: this.items.serialize(),
+      truck: this.truck.serialize(), moto: this.moto.serialize(), trailer: this.trailer.serialize(), items: this.items.serialize(),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); if (!silent) this.toast('Partida guardada.'); } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
   }
@@ -253,6 +258,9 @@ export class Game {
     this.player.pos.fromArray(d.player.p); this.player.yaw = d.player.yaw;
     this.driving = false; this.riding = false; this.under = null;
     if (d.moto) this.moto.load(d.moto); else this.moto.placeAt(...MOTO_POS);
+    this.dragging = false;
+    if (d.trailer) this.trailer.load(d.trailer); else this.trailer.placeAt(...TRAILER_POS);
+    for (const o of d.items) if (o.loc.t === 'trailer') { const it = this.items.all.get(o.uid); if (it) this.items.placeTrailer(it, this.trailer, o.loc.p[0], o.loc.p[2], o.loc.r); }
     if (heldItem) { this.state.held = heldItem; heldItem.loc = { t: 'held' }; }
     this.updateHeld();
     // partidas de antes del gato: el primero aparece en la cochera
@@ -402,6 +410,7 @@ export class Game {
     for (const m of this.world.hits) if (m.position.distanceToSquared(P) < 49) cand.push(m);
     for (const m of this.jobHits) if (m.position.distanceToSquared(P) < 49) cand.push(m);
     if (this.moto.pos.distanceTo(P) < 5) for (const m of this.moto.hits) cand.push(m);
+    if (this.trailer.pos.distanceTo(P) < 6) for (const m of this.trailer.hits) cand.push(m);
     const tNear = this.truck.pos.distanceTo(P) < 9;
     if (tNear) for (const m of this.truck.hits) cand.push(m);
     if (this.customer) for (const m of this.customer.hits) cand.push(m);
@@ -501,6 +510,7 @@ export class Game {
       if (tg && tg.kind === 'hit' && tg.hit.key === 'choke') { this.truck.eng.choke = !this.truck.eng.choke; this.audio.click(); return; }
       this.exitTruck(); return;
     }
+    if (this.dragging) { this.releaseTrailer(); return; }
     if (!tg || tg.kind === 'none') { if (st.held) this.drop(); return; }
     if (tg.kind === 'item') {
       if (st.held) { this.drop(); return; }
@@ -567,6 +577,13 @@ export class Game {
     const tg = this.target;
     const d = tg && tg.point ? Math.min(tg.dist, 1.8) : 1.4;
     const p = origin.clone().addScaledVector(dir, d);
+    // caja del remolque
+    const Tr = this.trailer, tl = Tr.toLocal(p.x, p.z);
+    if (Math.abs(tl.x) < TBED.x && tl.z > TBED.z0 && tl.z < TBED.z1 && p.y > Tr.pos.y + 0.25 && p.y < Tr.pos.y + 1.6 && !this.inVehicle) {
+      this.items.placeTrailer(it, Tr, tl.x, tl.z, Math.random() * 0.4);
+      st.held = null; this.updateHeld(); this.audio.thud(0.2);
+      return;
+    }
     // truck bed
     const T = this.truck;
     const l = T.toLocal(p.x, p.z);
@@ -704,6 +721,14 @@ export class Game {
     const k = hit.key;
     switch (k) {
       case 'moto': this.mountMoto(); return;
+      case 'trailer': {
+        const Tr = this.trailer;
+        if (Tr.hitch === 'moto') { Tr.hitch = null; this.audio.click(); this.toast('Desenganchaste el remolque.'); return; }
+        if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; }
+        Tr.hitch = 'hand'; this.dragging = true; this.audio.click();
+        this.toast(this.touch && this.touch.enabled ? 'Jalando el remolque. Llévalo atrás de la moto y toca Usar para engancharlo.' : 'Jalando el remolque. Llévalo atrás de la moto y presiona E para engancharlo.');
+        return;
+      }
       case 'switch': {
         const L = st.homeLights || (st.homeLights = { ...HOME_LIGHTS }), key = hit.data.light;
         L[key] = !L[key];
@@ -784,6 +809,7 @@ export class Game {
   get inVehicle() { return this.driving || this.riding; }
   mountMoto() {
     const Mo = this.moto;
+    if (this.dragging) this.releaseTrailer();
     if (Mo.pos.distanceTo(this.truck.pos) < 1.6) { this.toast('La moto está atorada junto a la camioneta.'); return; }
     this.riding = true;
     this.player.pitch = -0.14; this.player.yaw = 0;
@@ -937,24 +963,52 @@ export class Game {
     const near = T.pos.distanceTo(this.player.pos) < 9;
     const Mo = this.moto, nearM = Mo.pos.distanceTo(this.player.pos) < 9;
     const can = st.held && st.held.id === 'bidon' ? st.held : null;
-    const buy = (target, liters) => {
-      const cost = liters * FUEL_PRICE;
-      if (liters <= 0.05) { this.toast('Ya está lleno.'); return; }
-      if (cost > st.money) { this.toast('No te alcanza.'); return; }
+    // a dónde se puede echar y cuánto le cabe
+    const targets = [];
+    if (near) targets.push({ id: 'truck', name: 'Camioneta', cur: T.fluids.fuel, cap: 60 });
+    if (nearM) targets.push({ id: 'moto', name: 'Moto', cur: Mo.fuel, cap: MOTO_TANK });
+    if (can) targets.push({ id: 'can', name: 'Bidón', cur: can.data.l, cap: can.def.cap });
+    const title = 'Bomba de gasolina · Magna $' + FUEL_PRICE.toFixed(2) + '/L';
+    if (!targets.length) { this.modal(title, '<p>Acerca la camioneta o la moto a la bomba, o trae un bidón en la mano.</p>', [{ label: 'Cerrar' }]); return; }
+    let sel = targets[0], liters = 0;
+    const free = () => Math.max(0, sel.cap - sel.cur);
+    const maxL = () => Math.max(0, Math.min(free(), Math.floor((st.money / FUEL_PRICE) * 10) / 10));
+    const html = `<div class="pump">
+      <div class="pumpTargets">${targets.map((t, i) => `<button data-t="${t.id}" class="${i ? '' : 'on'}">${t.name}<br><small>${t.cur.toFixed(1)} / ${t.cap} L</small></button>`).join('')}</div>
+      <div class="pumpRead"><b id="pumpL">0.0 L</b> · <b id="pumpC">$0.00</b></div>
+      <input id="pumpRange" type="range" min="0" max="10" step="0.5" value="0" style="width:100%">
+      <div class="pumpQuick"><button data-l="5">5 L</button><button data-l="10">10 L</button><button data-m="100">$100</button><button data-m="200">$200</button><button data-m="500">$500</button><button data-full="1">Lleno</button></div>
+      <p style="opacity:.75;font-size:13px;margin:6px 0 0">Tienes ${fmtMoney(st.money)}.</p></div>`;
+    const doBuy = () => {
+      const l = Math.min(liters, maxL());
+      if (l <= 0.05) { this.toast(free() <= 0.05 ? 'Ya está lleno.' : 'Escoge cuántos litros quieres.'); return true; }
+      const cost = l * FUEL_PRICE;
       st.money -= cost; this.audio.cash();
-      if (target === 'truck') T.fluids.fuel += liters; else if (target === 'moto') Mo.fuel += liters; else { can.data.l += liters; this.updateHeld(); }
-      this.toast(`Cargaste ${liters.toFixed(1)} L por ${fmtMoney(cost)}.`);
+      if (sel.id === 'truck') T.fluids.fuel += l; else if (sel.id === 'moto') Mo.fuel += l; else { can.data.l += l; this.updateHeld(); }
+      this.toast(`Cargaste ${l.toFixed(1)} L por ${fmtMoney(cost)}.`);
       this.addMinutes(3);
     };
-    const btn = [{ label: 'Cerrar' }];
-    if (can) { const free = can.def.cap - can.data.l; btn.push({ label: `Llenar bidón (${free.toFixed(1)} L · ${fmtMoney(free * FUEL_PRICE)})`, primary: true, fn: () => buy('can', free) }); }
-    if (nearM) { const free = MOTO_TANK - Mo.fuel; btn.push({ label: `Llenar la moto (${free.toFixed(1)} L · ${fmtMoney(free * FUEL_PRICE)})`, primary: !can && !near, fn: () => buy('moto', free) }); }
-    if (near) {
-      const free = 60 - T.fluids.fuel;
-      [10, 20].forEach((l) => btn.push({ label: `${l} L a la camioneta (${fmtMoney(Math.min(l, free) * FUEL_PRICE)})`, fn: () => buy('truck', Math.min(l, free)) }));
-      btn.push({ label: `Tanque lleno (${fmtMoney(free * FUEL_PRICE)})`, primary: !can, fn: () => buy('truck', free) });
-    }
-    this.modal('Bomba de gasolina · Magna $' + FUEL_PRICE.toFixed(2) + '/L', near || can || nearM ? `<p>Camioneta: <b>${T.fluids.fuel.toFixed(1)} / 60 L</b>${near ? '' : ' (acércala a la bomba)'}<br>Moto: <b>${Mo.fuel.toFixed(1)} / ${MOTO_TANK} L</b>${nearM ? '' : ' (acércala a la bomba)'}${can ? `<br>Bidón: <b>${can.data.l.toFixed(1)} / ${can.def.cap} L</b>` : ''}</p>` : '<p>Acerca la camioneta o la moto a la bomba, o trae un bidón en la mano.</p>', btn);
+    this.modal(title, html, [{ label: 'Cancelar' }, { label: 'Cargar gasolina', primary: true, fn: doBuy }]);
+    const body = $('mBody'), range = $('pumpRange');
+    const show = () => {
+      liters = Math.min(liters, maxL());
+      range.max = String(Math.max(0.5, maxL())); range.value = String(liters);
+      $('pumpL').textContent = liters.toFixed(1) + ' L';
+      $('pumpC').textContent = fmtMoney(liters * FUEL_PRICE);
+    };
+    range.oninput = () => { liters = +range.value; show(); };
+    body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => {
+      sel = targets.find((t) => t.id === b.dataset.t);
+      body.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b));
+      liters = 0; show();
+    }));
+    body.querySelectorAll('.pumpQuick button').forEach((b) => (b.onclick = () => {
+      if (b.dataset.l) liters = +b.dataset.l;
+      else if (b.dataset.m) liters = Math.floor((+b.dataset.m / FUEL_PRICE) * 10) / 10;
+      else liters = maxL();
+      show();
+    }));
+    show();
   }
 
   takeBus(to) {
@@ -968,6 +1022,32 @@ export class Game {
       this.toast(to === 'home' ? 'Te bajaste en la parada del camino a la casa.' : 'Llegaste a la plaza de San Isidro.');
     });
   }
+  // ---------- remolque de la moto ----------
+  motoHitch() { const w = this.moto.toWorld(0, -1.12); return new THREE.Vector3(w.x, this.moto.pos.y + 0.46, w.z); }
+  canHook() { return this.trailer.tongue().distanceTo(this.motoHitch()) < 1.1 && !this.riding; }
+  releaseTrailer() {
+    const Tr = this.trailer;
+    this.dragging = false;
+    if (this.canHook()) {
+      Tr.hitch = 'moto';
+      const h = this.motoHitch(); Tr.follow(h.x, h.y, h.z, 1);
+      this.audio.thud(0.3);
+      this.toast('Enganchaste el remolque a la moto.');
+    } else { Tr.hitch = null; this.audio.thud(0.2); }
+  }
+  updateTrailer(dt) {
+    const Tr = this.trailer, P = this.player;
+    if (Tr.hitch === 'moto') { const h = this.motoHitch(); Tr.follow(h.x, h.y, h.z, dt); }
+    else if (Tr.hitch === 'hand') {
+      if (!this.dragging || this.inVehicle || this.under) { Tr.hitch = null; this.dragging = false; }
+      else {
+        const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+        Tr.follow(P.pos.x + fx * 0.55, P.pos.y + 0.75, P.pos.z + fz * 0.55, dt);
+      }
+    }
+    Tr.apply(dt);
+  }
+
   // ---------- camilla: acostarse y meterse abajo de la camioneta ----------
   reachUnder() { return this.truck.frontUp() || !!this.under; }
   nearTruckFor(it) {
@@ -1094,7 +1174,8 @@ export class Game {
       if (which === 'moto') {
         this.moto.on = false; this.moto.v = 0;
         this.moto.placeAt(...MOTO_POS);
-        this.toast('La grúa dejó la moto afuera de la cochera.');
+        if (this.trailer.hitch === 'moto') { const h = this.motoHitch(); this.trailer.follow(h.x, h.y, h.z, 1); this.trailer.apply(1); }
+        this.toast(this.trailer.hitch === 'moto' ? 'La grúa dejó la moto (con el remolque) afuera de la cochera.' : 'La grúa dejó la moto afuera de la cochera.');
       } else {
         const T = this.truck, ts = S.truckStart;
         // si tenía el gato puesto, se queda en el piso donde estaba
@@ -1203,7 +1284,8 @@ export class Game {
     const inBed = [...this.items.all.values()].filter((i) => i.id === 'lena' && i.loc.t === 'bed');
     const truckNear = T.pos.distanceTo(this.player.pos) < 25;
     const ground = [...this.items.near(S.lenaDrop.x, S.lenaDrop.z, 14, (i) => i.id === 'lena' && i.loc.t === 'world')];
-    const all = [...(truckNear ? inBed : []), ...ground];
+    const inTrailer = this.trailer.pos.distanceTo(this.player.pos) < 25 ? [...this.items.all.values()].filter((i) => i.id === 'lena' && i.loc.t === 'trailer') : [];
+    const all = [...(truckNear ? inBed : []), ...inTrailer, ...ground];
     if (!all.length) {
       this.modal('Don Chuy', '<p>"¿Leña? Te la compro a <b>$140 el atado</b>. Corta troncos con el hacha, pártelos sobre un tocón y tráemelos en la camioneta."</p>', [{ label: 'Va' }]);
       return;
@@ -1412,6 +1494,7 @@ export class Game {
     if (!this.riding) for (const lz of [0.5, -0.5]) { const q = Mo.toWorld(0, lz); dyn.push({ x: q.x, z: q.z, r: 0.42, moto: true }); }
     this.dynamicObstacles = dyn;
     const mres = Mo.update(dt, this.input, this.riding, this);
+    this.updateTrailer(dt);
     // vehicle
     const res = T.update(dt, this.input, this.driving, this);
     if (this.customer) this.customer.update(dt);
@@ -1451,8 +1534,11 @@ export class Game {
       this.updateUnder(dt);
     } else {
       const obs = [{ obb: { toLocal: (x, z) => T.toLocal(x, z), toWorld: (x, z) => T.toWorld(x, z), hx: 0.98, hz: 2.55, cz: -0.05, top: T.pos.y + 1.6 } }, ...dyn];
+      const Tr = this.trailer;
+      if (!this.dragging) obs.push({ obb: { toLocal: (x, z) => Tr.toLocal(x, z), toWorld: (x, z) => Tr.toWorld(x, z), hx: 0.78, hz: 0.75, cz: -0.05, top: Tr.pos.y + 0.8 } });
       if (this.customer) { const c = this.customer.root; const cyw = c.rotation.y; obs.push({ obb: { toLocal: (x, z) => { const dx = x - c.position.x, dz = z - c.position.z; return { x: dx * Math.cos(cyw) - dz * Math.sin(cyw), z: dx * Math.sin(cyw) + dz * Math.cos(cyw) }; }, toWorld: (lx, lz) => ({ x: c.position.x + lx * Math.cos(cyw) + lz * Math.sin(cyw), z: c.position.z - lx * Math.sin(cyw) + lz * Math.cos(cyw) }), hx: 0.88, hz: 2.2, cz: 0, top: c.position.y + 1.3 } }); }
-      P.update(dt, this.input, obs);
+      // jalando el remolque se camina despacio
+      P.update(dt, this.dragging ? { ...this.input, run: false } : this.input, obs);
       const bob = Math.sin(P.bob) * 0.035 * Math.min(1, P.moving / 3);
       this.camera.position.set(P.pos.x, P.pos.y + P.eye + bob, P.pos.z);
       this.camera.rotation.set(P.pitch, P.yaw, 0);
@@ -1545,6 +1631,7 @@ export class Game {
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
+      else if (k === 'trailer') txt = this.trailer.hitch === 'moto' ? '[E] Desenganchar el remolque de la moto' : '[E] Jalar el remolque con la mano';
       else if (k === 'front') txt = this.truck.frontOff ? `[E] Poner el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}` : `[E] Quitar el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}`;
       else if (k === 'switch') txt = `[E] ${tg.hit.label} · ${st.homeLights && st.homeLights[tg.hit.data.light] ? 'prendido' : 'apagado'}`;
       else txt = `[E] ${tg.hit.label}`;
@@ -1558,6 +1645,7 @@ export class Game {
       else txt = '[G] Soltar';
     }
     if (this.under && !txt) txt = '[Espacio] Salir de abajo de la camioneta';
+    if (this.dragging) txt = this.canHook() ? '[E] Enganchar el remolque a la moto' : '[E] Soltar el remolque';
     if (txt && this.touch && this.touch.enabled) txt = this.touch.label(txt);
     if (el.textContent !== txt) el.textContent = txt;
     el.style.opacity = txt ? 1 : 0;
@@ -1749,6 +1837,7 @@ export class Game {
       <li><b>Eléctrico:</b> marcha (abajo del lado derecho) y batería cargada.</li>
       <li><b>Llantas:</b> 4 llantas, 5 birlos cada una. Luego quita los bloques.</li>
       <li><b>Gato hidráulico:</b> está en la cochera. Tómalo, acércate a una llanta y haz clic para ponerlo abajo; úsalo (E) para subir o bajar esa esquina. Con la esquina arriba puedes quitar y poner la llanta. No se puede manejar con el gato puesto.</li>
+      <li><b>Remolque de la moto:</b> está al lado de la cochera. Apunta a la lanza y usa E para jalarlo; llévalo atrás de la moto y presiona E para engancharlo. Deja cajas y paquetes en la caja del remolque (G).</li>
       <li><b>Camilla:</b> déjala junto a la camioneta y úsala (E) para meterte abajo. Muévete con WASD o la palanca; Espacio (Saltar) para salir.</li>
       <li><b>Arranque:</b> súbete, gira la llave (K), jala el ahogador si está frío (H) y mantén Q para dar marcha.</li></ol>
       <p class="hand">Todo tornillo flojo se puede caer con el camino. ¡Aprieta todo!</p></div>`;

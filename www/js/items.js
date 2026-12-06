@@ -51,6 +51,15 @@ export class Items {
     item.loc = { t: 'bed' };
     updateBoltVisual(item);
   }
+  placeTrailer(item, trailer, lx, lz, ry = 0) {
+    item.mesh.removeFromParent();
+    trailer.body.add(item.mesh);
+    item.mesh.position.set(lx, 0.47 + item.def.size[1] / 2 + 0.002, lz);
+    item.mesh.rotation.set(0, ry, 0);
+    item.mesh.scale.setScalar(1);
+    item.loc = { t: 'trailer' };
+    updateBoltVisual(item);
+  }
   destroy(item) {
     item.mesh.removeFromParent();
     this.all.delete(item.uid);
@@ -71,6 +80,7 @@ export class Items {
       const p = it.mesh.position;
       if (it.loc.t === 'slot') o.loc = { t: 'slot', host: it.loc.host, slot: it.loc.slot };
       else if (it.loc.t === 'bed') o.loc = { t: 'bed', p: [p.x, p.y, p.z], r: it.mesh.rotation.y };
+      else if (it.loc.t === 'trailer') o.loc = { t: 'trailer', p: [p.x, p.y, p.z], r: it.mesh.rotation.y };
       else if (it.loc.t === 'world') o.loc = { t: 'world', p: [p.x, p.y, p.z], r: it.mesh.rotation.y };
       else if (it.loc.t === 'held') o.loc = { t: 'held' };
       else continue;
