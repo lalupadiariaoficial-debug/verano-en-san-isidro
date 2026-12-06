@@ -47,6 +47,8 @@ export class World {
     this.fields = [];
     this.lamps = [];
     this.pools = [];
+    this.homeLamps = [];
+    this.lampMats = {};
     this.lights = [];
     this.group = new THREE.Group();
     scene.add(this.group);
@@ -454,6 +456,31 @@ export class World {
     this.B.put(new THREE.SphereGeometry(0.12, 10, 8), M.lampOn, lx, ly, lz);
     const p = this.B.pt(lx, ly - 0.2, lz);
     this.lamps.push(p);
+  }
+
+  // foco de la casa que se controla con apagador (key: house, porch, garage, garageOut, yard)
+  homeLamp(key, lx, ly, lz, o = {}) {
+    const mat = this.lampMats[key] || (this.lampMats[key] = M.lampOn.clone());
+    if (o.fixture === 'wall') {
+      // base en la pared + foco
+      this.B.put(box(0.16, 0.16, 0.08), M.metalDark, lx, ly + 0.12, lz - (o.dz || 0) * 0.12);
+      this.B.put(new THREE.SphereGeometry(0.1, 10, 8), mat, lx, ly, lz);
+    } else if (o.fixture === 'flood') {
+      this.B.put(box(0.5, 0.32, 0.22), M.metalDark, lx, ly, lz, o.tilt || 0, o.ry || 0, 0);
+      this.B.put(box(0.44, 0.26, 0.03), mat, lx + Math.sin(o.ry || 0) * 0.12, ly - 0.03, lz + Math.cos(o.ry || 0) * 0.12, o.tilt || 0, o.ry || 0, 0);
+    } else {
+      this.B.put(new THREE.SphereGeometry(0.12, 10, 8), mat, lx, ly, lz);
+    }
+    const p = this.B.pt(lx + (o.ox || 0), ly - 0.2, lz + (o.oz || 0));
+    const fwd = o.pool ? this.B.pt(o.pool[0], 0, o.pool[1]) : p;
+    this.homeLamps.push({ key, p, out: !!o.out, r: o.r || 5, px: fwd.x, pz: fwd.z, dist: o.dist || 20 });
+  }
+  // apagador en la pared: plaquita con su palanca; face = +1/-1 hacia dónde mira (eje z local)
+  lightSwitch(key, label, lx, ly, lz, face) {
+    const B = this.B;
+    B.put(box(0.09, 0.13, 0.015), M.white, lx, ly, lz);
+    B.put(box(0.022, 0.045, 0.02), M.blackPlastic, lx, ly, lz + face * 0.012);
+    this.hit(lx, ly, lz + face * 0.04, 0.16, 0.2, 0.12, 'switch', label, { light: key });
   }
 
   window(lx, ly, lz, face, w = 1.1, h = 1.0) {
@@ -873,8 +900,14 @@ export class World {
       this.hit(5.3, lf + 1.5, 2.0, 0.3, 0.6, 0.8, 'phone', 'Teléfono: pedir refacciones por catálogo');
       // radio
       B.put(box(0.4, 0.22, 0.15), M.woodDark, 5.1, lf + 1.02, -0.1);
-      this.lamp(0, lf + 2.75, 0);
+      this.homeLamp('house', 0, lf + 2.75, 0);
       this.lights.push({ p: this.B.pt(0, lf + 2.5, 0), key: 'house' });
+      // foco del porche, junto a la puerta (por fuera)
+      this.homeLamp('porch', 1.55, lf + 2.2, 4.2, { fixture: 'wall', dz: 1, out: true, oz: 0, r: 5, pool: [2.5, 5.6], dist: 16 });
+      // apagadores por dentro, junto a la puerta: casa, porche y faros del patio
+      this.lightSwitch('house', 'Apagador: foco de la casa', 3.4, lf + 1.25, 3.79, -1);
+      this.lightSwitch('porch', 'Apagador: foco del porche', 3.58, lf + 1.25, 3.79, -1);
+      this.lightSwitch('yard', 'Apagador: faros del patio', 3.76, lf + 1.25, 3.79, -1);
       this.spot('homeInside', 1.0, lf + 0.05, 1.5);
       this.spot('table', -2.6, lf + 0.8, 2.0);
       this.spot('dresserTop', 5.1, lf + 0.9, 0.2);
@@ -913,8 +946,13 @@ export class World {
       }
       for (const s of [-1, 1]) for (const t of [-1, 1]) B.put(box(0.04, 2.0, 0.04), M.metalDark, -3.25 + s * 0.25, lf + 1.0, -1.5 + t * 1.48);
       this.colLocal(-3.25, lf + 1, -1.5, 0.6, 2, 3);
-      this.lamp(0, lf + 3.0, 0);
+      this.homeLamp('garage', 0, lf + 3.0, 0);
       this.lights.push({ p: this.B.pt(0, lf + 2.8, 0), key: 'garage' });
+      // foco de afuera, arriba del portón
+      this.homeLamp('garageOut', 0, lf + 3.0, 4.66, { fixture: 'wall', dz: 1, out: true, r: 6, pool: [0, 7.5], dist: 18 });
+      // apagadores por dentro, junto al portón
+      this.lightSwitch('garage', 'Apagador: foco de la cochera', 2.85, lf + 1.3, 4.29, -1);
+      this.lightSwitch('garageOut', 'Apagador: foco de afuera de la cochera', 3.05, lf + 1.3, 4.29, -1);
       this.spot('truckStart', 0, lf + 0.02, 0.4);
       this.spot('bench', 0, lf + 0.94, -3.95);
       this.spot('shelf0', -3.25, lf + 0.42, -1.5);
@@ -926,6 +964,13 @@ export class World {
     }
     // yard
     this.setBase(-760, y, 706, 0);
+    // dos faros en postes frente a la casa, apuntando al patio
+    for (const [px, pz, ry] of [[-16, -13, 0.55], [1, -14, -0.35]]) {
+      B.put(cyl(0.09, 0.11, 4.8, 7), M.wood, px, 2.4, pz);
+      B.put(box(0.08, 0.08, 0.6), M.iron, px, 4.55, pz + 0.25, 0, ry, 0);
+      this.homeLamp('yard', px + Math.sin(ry) * 0.5, 4.5, pz + Math.cos(ry) * 0.5, { fixture: 'flood', ry, tilt: 0.5, out: true, r: 10, pool: [px + Math.sin(ry) * 7, pz + Math.cos(ry) * 7], dist: 30 });
+      this.addCircle(-760 + px, 706 + pz, 0.15);
+    }
     // woodpile west of house: world (-784,698)
     for (let i = 0; i < 18; i++) {
       const lx = -24 + (i % 6) * 0.42, ly = 0.2 + Math.floor(i / 6) * 0.36, lz = -8 + ((i * 7) % 3) * 0.05;

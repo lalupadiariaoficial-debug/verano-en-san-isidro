@@ -84,29 +84,9 @@ export class NightLights {
       pools.push({ x: l.p.x, z: l.p.z, r: l.indoor ? 3.6 : Math.min(9, 2.4 + h * 1.1), maxY: l.p.y - 0.5, k: l.indoor ? 0.7 : 1 });
     }
     pools.push(...(W.pools || []));
-    const geos = [];
-    const S = 8;
-    for (const pl of pools) {
-      const pos = [], uv = [], idx = [];
-      for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
-        const u = i / S, v = j / S;
-        const x = pl.x + (u - 0.5) * 2 * pl.r, z = pl.z + (v - 0.5) * 2 * pl.r;
-        pos.push(x, W.groundAt(x, z, pl.maxY) + 0.07, z);
-        uv.push(u, v);
-      }
-      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-        const a = j * (S + 1) + i, b = a + 1, c = a + S + 1, d = c + 1;
-        idx.push(a, c, b, b, c, d);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      // la intensidad de cada charco va en el color de vértice
-      g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length).fill(pl.k), 3));
-      g.setIndex(idx);
-      geos.push(g);
-    }
+    const geos = pools.map((pl) => this.poolGeo(pl));
     const poolTex = radialTex([[0, 'rgba(255,255,255,0.9)'], [0.25, 'rgba(255,255,255,0.55)'], [0.6, 'rgba(255,255,255,0.14)'], [1, 'rgba(255,255,255,0)']]);
+    this.poolTex = poolTex;
     this.poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: '#ffc982', vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.pools = new THREE.Mesh(mergeGeometries(geos), this.poolMat);
     this.pools.renderOrder = 1;
@@ -128,7 +108,7 @@ export class NightLights {
 
     // --- unas cuantas luces reales en los faroles más cercanos ---
     this.real = [];
-    for (let i = 0; i < (mobile ? 3 : 6); i++) {
+    for (let i = 0; i < (mobile ? 4 : 6); i++) {
       const p = new THREE.PointLight('#ffcf8a', 0, 20, 1.5);
       p.position.set(0, -1000, 0);
       scene.add(p);
@@ -138,8 +118,60 @@ export class NightLights {
     this.dark = 0;
   }
 
-  // dark: 0..1
-  update(dt, dark, cam) {
+  poolGeo(pl) {
+    const W = this.W, S = 8;
+    const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
+      const u = i / S, v = j / S;
+      const x = pl.x + (u - 0.5) * 2 * pl.r, z = pl.z + (v - 0.5) * 2 * pl.r;
+      pos.push(x, W.groundAt(x, z, pl.maxY) + 0.07, z);
+      uv.push(u, v);
+    }
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const a = j * (S + 1) + i, b = a + 1, c = a + S + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    // la intensidad de cada charco va en el color de vértice
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length).fill(pl.k ?? 1), 3));
+    g.setIndex(idx);
+    return g;
+  }
+
+  // focos de la casa (con apagador): cada uno con su charco de luz y su halo
+  buildHome() {
+    const W = this.W;
+    this.home = (W.homeLamps || []).map((h) => {
+      const o = { h, pool: null, halo: null };
+      if (h.out) {
+        const mat = this.poolMat.clone();
+        o.pool = new THREE.Mesh(this.poolGeo({ x: h.px, z: h.pz, r: h.r, maxY: h.p.y - 0.5, k: 1 }), mat);
+        o.pool.renderOrder = 1; o.pool.visible = false;
+        this.scene.add(o.pool);
+        o.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: '#ffd9a0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+        const s = h.key === 'yard' ? 2.4 : 1.3;
+        o.halo.scale.set(s, s, 1);
+        o.halo.position.copy(h.p).y += 0.2;
+        o.halo.visible = false; o.halo.renderOrder = 2;
+        this.scene.add(o.halo);
+      }
+      return o;
+    });
+  }
+
+  // dark: 0..1 · isOn(key): si ese foco de la casa está prendido
+  update(dt, dark, cam, isOn = () => false) {
+    if (!this.home) this.buildHome();
+    for (const [k, m] of Object.entries(this.W.lampMats || {})) m.emissiveIntensity = isOn(k) ? 5 : 0;
+    for (const o of this.home) {
+      if (!o.pool) continue;
+      const on = isOn(o.h.key) && dark > 0.02;
+      o.pool.visible = o.halo.visible = on;
+      o.pool.material.opacity = (o.h.key === 'yard' ? 0.95 : 0.8) * dark;
+      o.halo.material.opacity = 0.9 * dark;
+    }
     this.dark = dark;
     NIGHT.u.value = dark;
     const on = dark > 0.02;
@@ -155,13 +187,15 @@ export class NightLights {
     if (on && this._t > 0.5) {
       this._t = 0;
       const c = cam;
-      const near = this.lamps
-        .map((l) => ({ l, d: (l.p.x - c.x) ** 2 + (l.p.z - c.z) ** 2 + (l.p.y - c.y) ** 2 * 4 }))
+      const cands = this.lamps.slice();
+      for (const o of this.home) if (o.h.out && isOn(o.h.key)) cands.push({ p: o.h.p, indoor: false, dist: o.h.dist, home: true, k: o.h.key === 'yard' ? 3.2 : 1.4 });
+      const near = cands
+        .map((l) => ({ l, d: (l.p.x - c.x) ** 2 + (l.p.z - c.z) ** 2 + (l.p.y - c.y) ** 2 * 4 - (l.home ? 400 : 0) }))
         .sort((a, b) => a.d - b.d)
         .slice(0, this.real.length);
       this.real.forEach((p, i) => {
         const n = near[i];
-        if (n) { p.position.copy(n.l.p); p.userData.k = n.l.indoor ? 0.8 : 1; p.distance = n.l.indoor ? 12 : 20; } else p.userData.k = 0;
+        if (n) { p.position.copy(n.l.p); p.userData.k = n.l.k || (n.l.indoor ? 0.8 : 1); p.distance = n.l.dist || (n.l.indoor ? 12 : 20); } else p.userData.k = 0;
       });
     }
     for (const p of this.real) p.intensity = on ? 22 * dark * (p.userData.k ?? 0) : 0;

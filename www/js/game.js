@@ -13,6 +13,8 @@ import { NPCs, Traffic } from './npc.js';
 import { Audio } from './audio.js';
 import { clamp, lerp, smooth, fmtMoney, fmtTime } from './util.js';
 
+// focos de la casa al empezar: adentro prendidos, afuera apagados
+const HOME_LIGHTS = { house: true, garage: true, porch: false, garageOut: false, yard: false };
 const SAVE_KEY = 'verano_sanisidro_v1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -173,6 +175,7 @@ export class Game {
       money: 3200, minutes: 9 * 60 + 30, needs: { hunger: 80, thirst: 75, energy: 85, health: 100 },
       tools: { wrench: false, axe: false }, equip: 'hands', hasKeys: false,
       flags: {}, deliveries: [], septic: [], septicOffer: null, orders: [], taller: null, logs: 18, logsDay: 1, held: null,
+      homeLights: { ...HOME_LIGHTS },
     };
     this.truck.placeAt(S.truckStart.x, S.truckStart.z, Math.PI);
     this.truck.fluids = { oil: 0, coolant: 0, fuel: 0 };
@@ -228,6 +231,7 @@ export class Game {
     for (const s of this.truck.host.slots) s.item = null;
     this.clearCustomer();
     this.state = { ...d.st, held: null, taller: null };
+    this.state.homeLights = { ...HOME_LIGHTS, ...(d.st.homeLights || {}) };
     this.truck.load(d.truck);
     let heldItem = null;
     for (const o of d.items) {
@@ -662,6 +666,12 @@ export class Game {
     const k = hit.key;
     switch (k) {
       case 'moto': this.mountMoto(); return;
+      case 'switch': {
+        const L = st.homeLights || (st.homeLights = { ...HOME_LIGHTS }), key = hit.data.light;
+        L[key] = !L[key];
+        this.audio.click();
+        return;
+      }
       case 'door':
         if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; }
         this.enterTruck(); return;
@@ -1334,6 +1344,7 @@ export class Game {
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
+      else if (k === 'switch') txt = `[E] ${tg.hit.label} · ${st.homeLights && st.homeLights[tg.hit.data.light] ? 'prendido' : 'apagado'}`;
       else txt = `[E] ${tg.hit.label}`;
     } else if (tg.kind === 'npc') txt = `[E] Hablar${tg.npc?.name ? ' con ' + tg.npc.name : ''}`;
     if (!txt && it) {
@@ -1427,8 +1438,11 @@ export class Game {
     this.sky.position.copy(center);
     const lamps = this.night || h > 19.2 || h < 6.8;
     M.lampOn.emissiveIntensity = lamps ? 5 : 0;
-    this.roomLights.forEach((l) => (l.intensity = lamps ? 6 : 1.2));
-    if (this.nightFx) this.nightFx.update(dt || 0.016, lamps ? Math.max(0.35, 1 - dayF) : 0, this.camera.getWorldPosition(this.tmpV2 || (this.tmpV2 = new THREE.Vector3())));
+    const dark = lamps ? Math.max(0.35, 1 - dayF) : 0;
+    const HL = (this.state && this.state.homeLights) || HOME_LIGHTS, isOn = (k) => !!HL[k];
+    // focos de adentro: si están prendidos alumbran; apagados, de día sigue entrando algo de luz
+    this.roomLights.forEach((l, i) => (l.intensity = isOn(this.world.lights[i].key) ? 6 : 1.2 * (1 - dark)));
+    if (this.nightFx) this.nightFx.update(dt || 0.016, dark, this.camera.getWorldPosition(this.tmpV2 || (this.tmpV2 = new THREE.Vector3())), isOn);
     // env map refresh
     this._envT = (this._envT ?? 99) + (dt || 0.016);
     if (this._envT > (this.touch && this.touch.enabled ? 30 : 8) || this._lastE === undefined || Math.abs(this._lastE - e) > 0.08) {
