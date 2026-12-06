@@ -7,6 +7,8 @@ import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
 import { Trailer, BED as TBED } from './trailer.js';
+import { Bus } from './bus.js';
+import { BusGame, BUS_SHOP } from './busgame.js';
 import { Touch } from './touch.js';
 import { NightLights } from './lights.js';
 import { Player } from './player.js';
@@ -15,7 +17,7 @@ import { Audio } from './audio.js';
 import { clamp, lerp, smooth, fmtMoney, fmtTime } from './util.js';
 
 // focos de la casa al empezar: adentro prendidos, afuera apagados
-const HOME_LIGHTS = { house: true, garage: true, porch: false, garageOut: false, yard: false };
+const HOME_LIGHTS = { house: true, garage: true, porch: false, garageOut: false, yard: false, busShed: false };
 const SAVE_KEY = 'verano_sanisidro_v1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,6 +89,8 @@ export class Game {
     this.truck = new Truck(this.scene, this.world);
     this.moto = new Moto(this.scene, this.world);
     this.trailer = new Trailer(this.scene, this.world);
+    this.bus = new Bus(this.scene, this.world);
+    this.pax = [];
     this.player = new Player(this.world);
     this.npcs = new NPCs(this.scene, this.world);
     this.traffic = new Traffic(this.scene, this.world);
@@ -177,14 +181,17 @@ export class Game {
   newGame() {
     for (const it of [...this.items.all.values()]) this.items.destroy(it);
     for (const s of this.truck.host.slots) s.item = null;
+    for (const s of this.bus.host.slots) s.item = null;
     this.clearCustomer();
+    this.clearPax();
     const W = this.world, S = W.spots;
     this.state = {
       money: 3200, minutes: 9 * 60 + 30, needs: { hunger: 80, thirst: 75, energy: 85, health: 100 },
       tools: { wrench: false, axe: false }, equip: 'hands', hasKeys: false,
       flags: {}, deliveries: [], septic: [], septicOffer: null, orders: [], taller: null, logs: 18, logsDay: 1, held: null,
-      homeLights: { ...HOME_LIGHTS },
+      homeLights: { ...HOME_LIGHTS }, bus: this.busNewState(),
     };
+    this.busAbandoned();
     this.truck.placeAt(S.truckStart.x, S.truckStart.z, Math.PI);
     this.truck.fluids = { oil: 0, coolant: 0, fuel: 0 };
     Object.assign(this.truck.eng, { running: false, rpm: 0, temp: 22, gear: 1, gasket: 100, block: 100, seized: false, choke: false });
@@ -216,7 +223,7 @@ export class Game {
     put('hacha', 'chop', 0, 0, 0.5);
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
     this.player.yaw = S.playerStart.ry + Math.PI; this.player.pitch = 0;
-    this.driving = false; this.riding = false; this.under = null;
+    this.driving = false; this.riding = false; this.under = null; this.busMode = null;
     this.moto.fuel = 6; this.moto.lights = false; this.moto.placeAt(...MOTO_POS);
     this.trailer.placeAt(...TRAILER_POS); this.dragging = false;
     this.updateHeld();
@@ -228,9 +235,12 @@ export class Game {
   save(silent) {
     if (!this.state) return;
     const st = this.state;
+    // si estás adentro del autobús, se guarda como si estuvieras afuera, junto a la puerta
+    let pp = this.player.pos.toArray();
+    if (this.busMode) { const w = this.bus.toWorld(-1.75, 0); pp = [w.x, this.world.groundAt(w.x, w.z, this.bus.pos.y + 1), w.z]; }
     const d = {
-      v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: this.player.pos.toArray(), yaw: this.player.yaw, driving: this.driving },
-      truck: this.truck.serialize(), moto: this.moto.serialize(), trailer: this.trailer.serialize(), items: this.items.serialize(),
+      v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: pp, yaw: this.player.yaw, driving: this.driving },
+      truck: this.truck.serialize(), moto: this.moto.serialize(), trailer: this.trailer.serialize(), bus: this.bus.serialize(), items: this.items.serialize(),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); if (!silent) this.toast('Partida guardada.'); } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
   }
@@ -241,22 +251,28 @@ export class Game {
     if (!d) return false;
     for (const it of [...this.items.all.values()]) this.items.destroy(it);
     for (const s of this.truck.host.slots) s.item = null;
+    for (const s of this.bus.host.slots) s.item = null;
     this.clearCustomer();
+    this.clearPax();
     this.state = { ...d.st, held: null, taller: null };
+    this.state.bus = { ...this.busNewState(), ...(d.st.bus || {}) };
     this.state.homeLights = { ...HOME_LIGHTS, ...(d.st.homeLights || {}) };
     this.truck.load(d.truck);
     let heldItem = null;
     for (const o of d.items) {
       const it = this.items.create(o.id, { uid: o.uid, cond: o.cond, data: o.data });
       if (o.loc.t === 'slot') {
-        const s = this.truck.host.slot(o.loc.slot);
-        if (s && !s.item) { this.truck.host.install(s, it); it.bolts = o.bolts.slice(); updateBoltVisual(it); } else this.items.placeWorld(it, this.truck.pos.x + 2, this.world.groundAt(this.truck.pos.x + 2, this.truck.pos.z), this.truck.pos.z);
+        const host = o.loc.host === 'bus' ? this.bus.host : o.loc.host === 'truck' ? this.truck.host : null;
+        const s = host && host.slot(o.loc.slot);
+        if (s && !s.item) { host.install(s, it); it.bolts = o.bolts.slice(); updateBoltVisual(it); } else this.items.placeWorld(it, this.truck.pos.x + 2, this.world.groundAt(this.truck.pos.x + 2, this.truck.pos.z), this.truck.pos.z);
       } else if (o.loc.t === 'bed') { this.items.placeBed(it, this.truck, o.loc.p[0], o.loc.p[2], o.loc.r); }
       else if (o.loc.t === 'world') { this.items.placeWorld(it, o.loc.p[0], o.loc.p[1] - it.def.size[1] / 2, o.loc.p[2], o.loc.r); }
       else if (o.loc.t === 'held') heldItem = it;
     }
     this.player.pos.fromArray(d.player.p); this.player.yaw = d.player.yaw;
-    this.driving = false; this.riding = false; this.under = null;
+    this.driving = false; this.riding = false; this.under = null; this.busMode = null;
+    if (d.bus) this.bus.load(d.bus); else this.busAbandoned();
+    this.restorePax();
     if (d.moto) this.moto.load(d.moto); else this.moto.placeAt(...MOTO_POS);
     this.dragging = false;
     if (d.trailer) this.trailer.load(d.trailer); else this.trailer.placeAt(...TRAILER_POS);
@@ -296,13 +312,23 @@ export class Game {
       if (e.code === 'Escape' || e.code === 'KeyP') { if (this.openScreen) this.closeScreens(); else this.pause(); return; }
       if (this.openScreen || this.paused) return;
       if (map[e.code]) I[map[e.code]] = true;
-      if (e.code === 'Space') { e.preventDefault(); if (this.riding) I.jump = true; else if (this.driving) { this.truck.handbrake = !this.truck.handbrake; this.audio.click(); } else I.jump = true; }
+      if (e.code === 'Space') { e.preventDefault(); if (this.riding) I.jump = true; else if (this.busMode === 'drive') { this.bus.handbrake = !this.bus.handbrake; this.audio.click(); } else if (this.driving) { this.truck.handbrake = !this.truck.handbrake; this.audio.click(); } else I.jump = true; }
       if (e.repeat) return;
       if (e.code === 'KeyE') this.interact();
       if (e.code === 'KeyG') this.drop();
       if (e.code === 'Digit1') this.equip('hands');
       if (e.code === 'Digit2') this.equip('wrench');
       if (e.code === 'Digit3') this.equip('axe');
+      if (e.code === 'KeyN') this.openPhone();
+      if (this.busMode === 'drive') {
+        const B = this.bus;
+        if (e.code === 'KeyK') { B.ignition = !B.ignition; this.audio.click(); if (!B.ignition && B.eng.running) B.eng.running = false; }
+        if (e.code === 'KeyL') { B.lights = !B.lights; this.audio.click(); }
+        if (e.code === 'KeyR') { B.shiftUp(); this.audio.click(); }
+        if (e.code === 'KeyF') { B.shiftDown(); this.audio.click(); }
+        if (e.code === 'KeyX') this.busDoors();
+        if (e.code === 'KeyV') this.busAC();
+      }
       if (this.riding) {
         if (e.code === 'KeyL') this.motoLights();
         if (e.code === 'KeyK') this.motoEngine();
@@ -396,6 +422,7 @@ export class Game {
   hostOf(item) {
     if (item.loc.t !== 'slot') return null;
     if (item.loc.host === 'truck') return this.truck.host;
+    if (item.loc.host === 'bus') return this.state?.bus?.owned ? this.bus.host : null;
     if (item.loc.host === 'customer' && this.customer) return this.customer.host;
     return null;
   }
@@ -414,6 +441,7 @@ export class Game {
     const tNear = this.truck.pos.distanceTo(P) < 9;
     if (tNear) for (const m of this.truck.hits) cand.push(m);
     if (this.customer) for (const m of this.customer.hits) cand.push(m);
+    if (this.state.bus?.owned && this.bus.pos.distanceTo(P) < 15) for (const m of this.bus.hits) cand.push(m);
     for (const it of this.items.near(P.x, P.z, 5)) cand.push(it.mesh);
     for (const n of this.npcs.list) if (n.g.visible && n.g.position.distanceToSquared(P) < 16) cand.push(n.g);
     let hits = this.raycaster.intersectObjects(cand, true);
@@ -449,6 +477,12 @@ export class Game {
       }
       if (ud.hit) {
         const k = ud.hit.key;
+        if (k.startsWith('bus')) {
+          if (ud.hit.low) { if (!lowHit && !this.busMode) lowHit = { kind: 'hit', hit: ud.hit, obj: o, point: h.point, dist: h.distance }; continue; }
+          if (!this.busHitOk(k)) continue;
+          return { kind: 'hit', hit: ud.hit, obj: o, point: h.point, dist: h.distance };
+        }
+        if (this.busMode === 'drive') continue;
         if (ud.hit.passive) { if (st.held) return { kind: 'hit', hit: ud.hit, obj: o, point: h.point, dist: h.distance }; continue; }
         // zonas grandes (poner/quitar el frente): solo si no hay una pieza o tornillo detrás
         if (ud.hit.low) { if (!lowHit) lowHit = { kind: 'hit', hit: ud.hit, obj: o, point: h.point, dist: h.distance }; continue; }
@@ -462,7 +496,7 @@ export class Game {
         return { kind: 'npc', npc: this.npcs.list.find((n) => n.g === ud.npcRoot), point: h.point, dist: h.distance };
       }
     }
-    if (lowHit && !this.driving && !this.riding) return lowHit;
+    if (lowHit && !this.driving && !this.riding && this.busMode !== 'drive') return lowHit;
     if (underBlocked) return { kind: 'under', point: null, dist: 3 };
     return { kind: 'none', point: null, dist: 3 };
   }
@@ -472,6 +506,7 @@ export class Game {
     const def = item.def;
     const hosts = [this.truck.host];
     if (this.customer) hosts.push(this.customer.host);
+    if (this.state.bus?.owned && this.bus.pos.distanceTo(this.player.pos) < 13) hosts.push(this.bus.host);
     const ray = this.raycaster.ray;
     let best = null, bd = 1e9;
     for (const h of hosts) {
@@ -506,6 +541,10 @@ export class Game {
   interact() {
     const st = this.state, tg = this.target;
     if (this.riding) { this.dismountMoto(); return; }
+    if (this.busMode === 'drive') {
+      if (tg && tg.kind === 'hit' && (tg.hit.key === 'busdoorbtn' || tg.hit.key === 'busac')) { this.busHit(tg.hit); return; }
+      this.busStand(); return;
+    }
     if (this.driving) {
       if (tg && tg.kind === 'hit' && tg.hit.key === 'choke') { this.truck.eng.choke = !this.truck.eng.choke; this.audio.click(); return; }
       this.exitTruck(); return;
@@ -529,6 +568,7 @@ export class Game {
       if (deps.length) { this.toast('Primero quita: ' + deps.map((d) => d.item.def.name).join(', ')); return; }
       if (item.bolts.some((b) => b > 0)) { this.toast('Está atornillada. Afloja todos los tornillos con la llave (2).'); return; }
       if (host === this.truck.host && slot.wheel !== undefined && !this.truck.supported(slot.wheel)) { this.toast('Levanta esa esquina con el gato antes de quitar la llanta.'); return; }
+      if (host === this.bus.host && slot.wheel !== undefined && !this.bus.supported(slot.wheel)) { this.toast('Pon el bloque en esa esquina del autobús antes de quitar la llanta.'); return; }
       host.remove(slot);
       this.hold(item);
       return;
@@ -571,6 +611,7 @@ export class Game {
   drop() {
     const st = this.state, it = st.held;
     if (!it) return;
+    if (this.busMode) { this.toast('No dejes cosas tiradas adentro del autobús. Bájate para soltarlo.'); return; }
     const cam = this.camera;
     const origin = cam.getWorldPosition(new THREE.Vector3());
     const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
@@ -600,6 +641,12 @@ export class Game {
       const fd = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
       x = this.player.pos.x + fd.x * 0.5; z = this.player.pos.z + fd.z * 0.5;
     }
+    // no soltar cosas adentro del autobús (desde afuera)
+    const bl = this.bus.toLocal(x, z);
+    if (Math.abs(bl.x) < 1.35 && Math.abs(bl.z) < 5.1) {
+      const fd = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
+      x = this.player.pos.x + fd.x * 0.4; z = this.player.pos.z + fd.z * 0.4;
+    }
     let y = this.world.groundAt(x, z, p.y + 0.15, true);
     let ry = this.player.yaw;
     // snap rules
@@ -627,6 +674,9 @@ export class Game {
       if (k === 'food' || k === 'drink') { this.consume(it); return; }
       if (k === 'caja') { this.openBox(it); return; }
       if (k === 'gato') { this.placeJack(it); return; }
+      const nearBus = this.state.bus?.owned && (this.busMode === 'walk' || this.bus.pos.distanceTo(this.player.pos) < 7);
+      if (k === 'b_kit' && nearBus) { this.bus.setLux(true); this.items.destroy(it); st.held = null; this.updateHeld(); this.audio.thud(0.4); this.toast('Instalaste los asientos de lujo. Los pasajeros pagan 15% más.'); return; }
+      if (k === 'pintura' && nearBus && (this.busMode || this.bus.pos.distanceTo(this.player.pos) < this.truck.pos.distanceTo(this.player.pos))) { this.bus.setPaint(it.def.color); this.items.destroy(it); st.held = null; this.updateHeld(); this.toast('Pintaste el autobús. ¡Se ve de agencia!'); return; }
       if (k === 'pintura' && this.truck.pos.distanceTo(this.player.pos) < 4) { this.truck.setPaint(it.def.color); this.items.destroy(it); st.held = null; this.updateHeld(); this.toast('Pintaste la camioneta. ¡Quedó como nueva!'); return; }
       return;
     }
@@ -655,6 +705,7 @@ export class Game {
     const miss = t.host.missingReq(t.slot);
     if (miss.length) { this.toast('Antes necesitas instalar: ' + miss.map((id) => this.slotLabel(id)).join(', ')); return; }
     if (t.host === this.truck.host && t.slot.wheel !== undefined && !this.truck.supported(t.slot.wheel)) { this.toast('Levanta esa esquina con el gato para poder poner la llanta.'); return; }
+    if (t.host === this.bus.host && t.slot.wheel !== undefined && !this.bus.supported(t.slot.wheel)) { this.toast('Pon el bloque en esa esquina del autobús para poder poner la llanta.'); return; }
     if (t.host === this.truck.host && UNDER.includes(t.slot.id) && !this.reachUnder()) { this.toast('Métete abajo con la camilla (o levanta el frente con el gato) para alcanzar abajo del motor.'); return; }
     this.state.held = null;
     this.updateHeld();
@@ -666,7 +717,7 @@ export class Game {
   }
   slotLabel(id) {
     const s = this.truck.host.slot(id) || this.customer?.host.slot(id);
-    const names = { empaque: 'empaque de culata', culata: 'culata', bujia1: 'bujía 1', bujia2: 'bujía 2', bujia3: 'bujía 3', bujia4: 'bujía 4', distribuidor: 'distribuidor', radiador: 'radiador', bomba_agua: 'bomba de agua', alternador: 'alternador', admision: 'múltiple de admisión', carb: 'carburador', escape_mult: 'múltiple de escape' };
+    const names = { b_empaque: 'empaque de culata', b_culata: 'culata', b_radiador: 'radiador', b_alternador: 'alternador', b_compresor: 'compresor del clima', empaque: 'empaque de culata', culata: 'culata', bujia1: 'bujía 1', bujia2: 'bujía 2', bujia3: 'bujía 3', bujia4: 'bujía 4', distribuidor: 'distribuidor', radiador: 'radiador', bomba_agua: 'bomba de agua', alternador: 'alternador', admision: 'múltiple de admisión', carb: 'carburador', escape_mult: 'múltiple de escape' };
     return names[id] || id;
   }
 
@@ -719,6 +770,7 @@ export class Game {
   useHit(hit, tg) {
     const st = this.state, S = this.world.spots, T = this.truck;
     const k = hit.key;
+    if (this.busHit(hit)) return;
     switch (k) {
       case 'moto': this.mountMoto(); return;
       case 'trailer': {
@@ -806,7 +858,7 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ moto
-  get inVehicle() { return this.driving || this.riding; }
+  get inVehicle() { return this.driving || this.riding || this.busMode === 'drive'; }
   mountMoto() {
     const Mo = this.moto;
     if (this.dragging) this.releaseTrailer();
@@ -839,6 +891,8 @@ export class Game {
     this.world.boxes.query(x, z, 0.8, out);
     const y = this.moto.pos.y;
     for (const b of out) if (!(b.y1 < y + 0.45 || b.y0 > y + 1.75) && x > b.x0 - 0.35 && x < b.x1 + 0.35 && z > b.z0 - 0.35 && z < b.z1 + 0.35) return true;
+    const bl = this.bus.toLocal(x, z);
+    if (Math.abs(bl.x) < 1.6 && Math.abs(bl.z) < 5.4) return true;
     const l = this.truck.toLocal(x, z);
     return Math.abs(l.x) < 1.3 && Math.abs(l.z) < 2.9;
   }
@@ -846,6 +900,7 @@ export class Game {
   unstick() {
     if (this.riding) { this.moto.v = 0; this.dismountMoto(); }
     if (this.driving) { this.truck.vel.set(0, 0); this.driving = false; }
+    if (this.busMode) { this.bus.vel.set(0, 0); this.busForceOut(); }
     const W = this.world, P = this.player, out = [];
     const free = (x, z) => {
       const y = W.groundAt(x, z, P.pos.y + 1.5);
@@ -855,6 +910,8 @@ export class Game {
       for (const c of out) if (Math.hypot(x - c.x, z - c.z) < c.r + 0.45) return null;
       const l = this.truck.toLocal(x, z);
       if (Math.abs(l.x) < 1.4 && Math.abs(l.z) < 3) return null;
+      const bl = this.bus.toLocal(x, z);
+      if (Math.abs(bl.x) < 1.7 && Math.abs(bl.z) < 5.5) return null;
       if (W.isWater(x, z, -0.5)) return null;
       return y;
     };
@@ -896,7 +953,7 @@ export class Game {
 
   // ------------------------------------------------------------------ truck enter/exit
   enterTruck() {
-    if (this.under) return;
+    if (this.under || this.busMode) return;
     if (this.jackItem()) { this.toast('Primero baja y quita el gato de la camioneta.'); return; }
     this.driving = true;
     this.player.pitch = 0; this.player.yaw = 0;
@@ -916,9 +973,11 @@ export class Game {
   openShop(shopId, phone) {
     const shop = SHOPS[shopId], st = this.state;
     const cart = {};
+    const list = shop.items.concat(shopId === 'refacciones' && st.bus?.owned ? ['-bus', ...BUS_SHOP] : []);
     const render = () => {
       const tot = Object.entries(cart).reduce((a, [id, q]) => a + DEFS[id].price * q, 0) + (phone && Object.keys(cart).length ? 150 : 0);
-      const rows = shop.items.map((id) => {
+      const rows = list.map((id) => {
+        if (id === '-bus') return '<div class="srow hdr"><span class="nm"><b>— Refacciones para autobús —</b></span></div>';
         const d = DEFS[id], q = cart[id] || 0;
         return `<div class="srow${d.mod ? ' mod' : ''}"><span class="nm">${esc(d.name)}</span><span class="pr">${fmtMoney(d.price)}</span><span class="qty"><button data-a="-" data-id="${id}">−</button><b>${q}</b><button data-a="+" data-id="${id}">+</button></span></div>`;
       }).join('');
@@ -968,8 +1027,10 @@ export class Game {
     if (near) targets.push({ id: 'truck', name: 'Camioneta', cur: T.fluids.fuel, cap: 60 });
     if (nearM) targets.push({ id: 'moto', name: 'Moto', cur: Mo.fuel, cap: MOTO_TANK });
     if (can) targets.push({ id: 'can', name: 'Bidón', cur: can.data.l, cap: can.def.cap });
+    const Bu = this.bus;
+    if (st.bus?.owned && Bu.pos.distanceTo(this.player.pos) < 15) targets.unshift({ id: 'bus', name: 'Autobús (diésel)', cur: Bu.fluids.fuel, cap: 200 });
     const title = 'Bomba de gasolina · Magna $' + FUEL_PRICE.toFixed(2) + '/L';
-    if (!targets.length) { this.modal(title, '<p>Acerca la camioneta o la moto a la bomba, o trae un bidón en la mano.</p>', [{ label: 'Cerrar' }]); return; }
+    if (!targets.length) { this.modal(title, '<p>Acerca la camioneta, la moto o el autobús a la bomba, o trae un bidón en la mano.</p>', [{ label: 'Cerrar' }]); return; }
     let sel = targets[0], liters = 0;
     const free = () => Math.max(0, sel.cap - sel.cur);
     const maxL = () => Math.max(0, Math.min(free(), Math.floor((st.money / FUEL_PRICE) * 10) / 10));
@@ -984,7 +1045,8 @@ export class Game {
       if (l <= 0.05) { this.toast(free() <= 0.05 ? 'Ya está lleno.' : 'Escoge cuántos litros quieres.'); return true; }
       const cost = l * FUEL_PRICE;
       st.money -= cost; this.audio.cash();
-      if (sel.id === 'truck') T.fluids.fuel += l; else if (sel.id === 'moto') Mo.fuel += l; else { can.data.l += l; this.updateHeld(); }
+      if (sel.id === 'bus') Bu.fluids.fuel += l;
+      else if (sel.id === 'truck') T.fluids.fuel += l; else if (sel.id === 'moto') Mo.fuel += l; else { can.data.l += l; this.updateHeld(); }
       this.toast(`Cargaste ${l.toFixed(1)} L por ${fmtMoney(cost)}.`);
       this.addMinutes(3);
     };
@@ -1159,19 +1221,28 @@ export class Game {
     const dm = dist(this.moto.pos, MOTO_POS[0], MOTO_POS[1]);
     const dt = dist(this.truck.pos, S.truckStart.x, S.truckStart.z);
     const far = (d) => (d < 15 ? 'ya está en la casa' : d >= 1000 ? `está a ${(d / 1000).toFixed(1)} km` : `está a ${d} m`);
+    const hasBus = this.state.bus?.owned, db = dist(this.bus.pos, S.busShed.x, S.busShed.z);
     this.modal('Grúa Hermanos Ríos', `<p>La grúa lleva tu vehículo hasta tu casa. Tarda como una hora.</p>
-      <p><b>Moto:</b> ${far(dm)}<br><b>Camioneta:</b> ${far(dt)}</p>`, [
+      <p><b>Moto:</b> ${far(dm)}<br><b>Camioneta:</b> ${far(dt)}${hasBus ? '<br><b>Autobús:</b> ' + far(db) : ''}</p>`, [
       { label: 'Traer la moto', primary: true, disabled: dm < 15, fn: () => this.tow('moto') },
       { label: 'Traer la camioneta', disabled: dt < 15, fn: () => this.tow('truck') },
+      ...(hasBus ? [{ label: 'Traer el autobús', disabled: db < 15, fn: () => this.tow('bus') }] : []),
       { label: 'Cancelar' },
     ]);
   }
   tow(which) {
     if (which === 'moto' && this.riding) this.dismountMoto();
     if (which === 'truck' && this.driving) this.exitTruck();
+    if (which === 'bus') this.busForceOut();
     this.fade(() => {
       const S = this.world.spots;
-      if (which === 'moto') {
+      if (which === 'bus') {
+        const B = this.bus, bs = S.busShed;
+        B.eng.running = false; B.ignition = false; B.handbrake = true; B.doorsOpen = false;
+        B.placeAt(bs.x, bs.z, Math.PI);
+        if (Math.hypot(this.player.pos.x - bs.x, this.player.pos.z - bs.z) < 6.5) { const p = S.porch; this.player.pos.set(p.x, this.world.groundAt(p.x, p.z) + 0.05, p.z); }
+        this.toast('La grúa dejó el autobús en el tejabán.');
+      } else if (which === 'moto') {
         this.moto.on = false; this.moto.v = 0;
         this.moto.placeAt(...MOTO_POS);
         if (this.trailer.hitch === 'moto') { const h = this.motoHitch(); this.trailer.follow(h.x, h.y, h.z, 1); this.trailer.apply(1); }
@@ -1420,7 +1491,7 @@ export class Game {
     truck.host.remove(s);
     this.items.placeWorld(it, wp.x, this.world.groundAt(wp.x, wp.z, wp.y), wp.z, Math.random() * 6);
     this.audio.thud(0.7);
-    this.toast(`¡Se cayó algo de la camioneta! (${it.def.name}) Seguramente estaba flojo.`);
+    this.toast(`¡Se cayó algo ${truck === this.bus ? 'del autobús' : 'de la camioneta'}! (${it.def.name}) Seguramente estaba flojo.`);
     if (s.wheel !== undefined) this.toast('¡Se te zafó una llanta!');
   }
   crash(truck, impact) {
@@ -1493,8 +1564,12 @@ export class Game {
     const Mo = this.moto;
     if (!this.riding) for (const lz of [0.5, -0.5]) { const q = Mo.toWorld(0, lz); dyn.push({ x: q.x, z: q.z, r: 0.42, moto: true }); }
     this.dynamicObstacles = dyn;
+    this.bus.circles(dyn);
     const mres = Mo.update(dt, this.input, this.riding, this);
     this.updateTrailer(dt);
+    const bres = this.bus.update(dt, this.input, this.busMode === 'drive', this);
+    this.updateBusCalls();
+    this.updateTrip(dt);
     // vehicle
     const res = T.update(dt, this.input, this.driving, this);
     if (this.customer) this.customer.update(dt);
@@ -1502,6 +1577,7 @@ export class Game {
     // el resplandor de los faros se ve desde afuera; desde el asiento estorbaría la vista
     if (this.riding) Mo.glow.visible = false;
     if (this.driving && T.glows) T.glows.forEach((g) => (g.visible = false));
+    if (this.busMode === 'drive') this.bus.glows.forEach((g) => (g.visible = false));
     // pumping
     if (this.pumping) {
       const pj = this.pumping;
@@ -1530,10 +1606,14 @@ export class Game {
       const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(P.pitch, -1.0, 0.8), clamp(P.yaw, -1.9, 1.9), 0, 'YXZ'));
       this.camera.quaternion.copy(q).multiply(look);
       P.pos.set(T.pos.x, T.pos.y, T.pos.z);
+    } else if (this.busMode === 'drive') {
+      this.updateBusDriveCam();
+    } else if (this.busMode === 'walk') {
+      this.updateBusWalk(dt);
     } else if (this.under) {
       this.updateUnder(dt);
     } else {
-      const obs = [{ obb: { toLocal: (x, z) => T.toLocal(x, z), toWorld: (x, z) => T.toWorld(x, z), hx: 0.98, hz: 2.55, cz: -0.05, top: T.pos.y + 1.6 } }, ...dyn];
+      const obs = [this.busObstacle(), { obb: { toLocal: (x, z) => T.toLocal(x, z), toWorld: (x, z) => T.toWorld(x, z), hx: 0.98, hz: 2.55, cz: -0.05, top: T.pos.y + 1.6 } }, ...dyn];
       const Tr = this.trailer;
       if (!this.dragging) obs.push({ obb: { toLocal: (x, z) => Tr.toLocal(x, z), toWorld: (x, z) => Tr.toWorld(x, z), hx: 0.78, hz: 0.75, cz: -0.05, top: Tr.pos.y + 0.8 } });
       if (this.customer) { const c = this.customer.root; const cyw = c.rotation.y; obs.push({ obb: { toLocal: (x, z) => { const dx = x - c.position.x, dz = z - c.position.z; return { x: dx * Math.cos(cyw) - dz * Math.sin(cyw), z: dx * Math.sin(cyw) + dz * Math.cos(cyw) }; }, toWorld: (lx, lz) => ({ x: c.position.x + lx * Math.cos(cyw) + lz * Math.sin(cyw), z: c.position.z - lx * Math.sin(cyw) + lz * Math.cos(cyw) }), hx: 0.88, hz: 2.2, cz: 0, top: c.position.y + 1.3 } }); }
@@ -1562,11 +1642,13 @@ export class Game {
     this.updateSky(st.minutes, dt);
     // audio
     const ex = T.host.slot('escape').item;
-    if (this.riding || (Mo.running && !T.eng.running)) this.audio.engine(Mo.running, Mo.rpm * 0.55, Mo.throttle, true, false);
+    const Bu = this.bus, busNear = Bu.eng.running && Bu.pos.distanceTo(P.pos) < T.pos.distanceTo(P.pos);
+    if (this.busMode === 'drive' || (busNear && !this.riding && !this.driving)) this.audio.engine(Bu.eng.running, Bu.eng.rpm * 2.1, Bu.eng.throttle, false, Bu.engineStatus().inj < 4);
+    else if (this.riding || (Mo.running && !T.eng.running)) this.audio.engine(Mo.running, Mo.rpm * 0.55, Mo.throttle, true, false);
     else this.audio.engine(T.eng.running, T.eng.rpm, T.eng.throttle, !T.host.ok('escape') || (ex && ex.def.loud), T.engineStatus().spark < 4);
     if (this.touch) this.touch.update();
     this.audio.ambient(dt, this.night, this.indoor());
-    this.updateHUD(this.riding ? mres : res);
+    this.updateHUD(this.riding ? mres : this.busMode === 'drive' ? bres : res);
   }
 
   indoor() { return false; }
@@ -1574,6 +1656,7 @@ export class Game {
   passOut(hurt) {
     const st = this.state, S = this.world.spots;
     this.fade(() => {
+      this.busForceOut();
       if (st.held) this.drop();
       this.driving = false; this.riding = false; this.under = null;
       this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
@@ -1588,6 +1671,7 @@ export class Game {
     let pouring = false;
     if (it && it.def.kind === 'fluid' && this.input.lmb && tg && tg.kind === 'hit') {
       const map = { fuelcap: ['fuel', 60, T.fluids], oilcap: ['oil', 4.5, T.fluids], coolcap: ['coolant', 6, T.fluids], moto: ['fuel', MOTO_TANK, this.moto] };
+      Object.assign(map, this.busPourMap());
       const m = map[tg.hit.key];
       if (m && m[0] === it.def.fluid && it.data.l > 0) {
         const r = Math.min(it.data.l, (m[0] === 'fuel' ? 2 : 0.6) * dt, m[1] - m[2][m[0]]);
@@ -1606,6 +1690,7 @@ export class Game {
     if (it && !this.inVehicle && it.def.bolts !== undefined && (it.def.kind !== 'fluid')) slotT = this.slotTarget(it);
     this.showGhost(slotT, it);
     if (this.riding) txt = '';
+    else if (this.busMode === 'drive') txt = tg && tg.kind === 'hit' ? this.busPrompt(tg, it) : '';
     else if (this.driving) {
       txt = tg && tg.kind === 'hit' && tg.hit.key === 'choke' ? `[E] Ahogador ${this.truck.eng.choke ? '(jalado)' : ''}` : '';
     } else if (slotT) {
@@ -1627,7 +1712,8 @@ export class Game {
       if (tg.item.id === 'tronco' && st.equip === 'axe' && tg.item.data.onBlock) txt = `[Clic] Partir tronco (${3 - (tg.item.data.hits || 0)} golpes)`;
     } else if (tg.kind === 'hit') {
       const k = tg.hit.key;
-      if (k === 'moto' && it && it.def.fluid === 'fuel') txt = `[Mantén clic] Echar gasolina a la moto (${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L)`;
+      if (k.startsWith('bus') && k !== 'bus') txt = this.busPrompt(tg, it);
+      else if (k === 'moto' && it && it.def.fluid === 'fuel') txt = `[Mantén clic] Echar gasolina a la moto (${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L)`;
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
@@ -1641,6 +1727,8 @@ export class Game {
       if (it.def.kind === 'food' || it.def.kind === 'drink') txt = '[Clic] Consumir  ·  [G] Soltar';
       else if (it.id === 'caja') txt = '[Clic] Abrir caja  ·  [G] Soltar';
       else if (it.id === 'paquete') { const d = Math.hypot(it.data.x - this.player.pos.x, it.data.z - this.player.pos.z); txt = d < 4 ? '[G] Dejar paquete junto al buzón' : `Entregar en ${it.data.destName} (${Math.round(d)} m)  ·  [G] Soltar`; }
+      else if (it.def.kind === 'pintura' && this.state.bus?.owned && (this.busMode || (this.bus.pos.distanceTo(this.player.pos) < 7 && this.bus.pos.distanceTo(this.player.pos) < this.truck.pos.distanceTo(this.player.pos)))) txt = '[Clic] Pintar el autobús';
+      else if (it.def.kind === 'b_kit') txt = this.state.bus?.owned && (this.busMode || this.bus.pos.distanceTo(this.player.pos) < 7) ? '[Clic] Instalar los asientos de lujo en el autobús' : 'Llévalo al autobús para instalarlo';
       else if (it.def.kind === 'pintura') txt = this.truck.pos.distanceTo(this.player.pos) < 4 ? '[Clic] Pintar la camioneta' : 'Acércate a la camioneta para pintarla';
       else txt = '[G] Soltar';
     }
@@ -1678,6 +1766,8 @@ export class Game {
       $('temp').textContent = Mo.running ? 'OK' : '—';
       $('bat').textContent = 'OK';
       $('ind').innerHTML = '<i>MOTO</i>' + (Mo.running ? '<i class="on">MOTOR</i>' : '<i class="red">APAGADA</i>') + (Mo.lights ? '<i class="on">LUCES</i>' : '') + (Mo.fuel < 1.5 ? '<i class="red">RESERVA</i>' : '');
+    } else if (this.busMode === 'drive') {
+      this.busHUD(res);
     } else if (this.driving) {
       const s = T.engineStatus();
       $('spd').textContent = Math.round(res.speed);
@@ -1788,7 +1878,7 @@ export class Game {
   renderNotes() {
     const tab = this.notesTab || 'truck';
     const st = this.state, T = this.truck, H = T.host;
-    const tabs = [['truck', 'Camioneta'], ['jobs', 'Trabajos'], ['manual', 'Manual'], ['controls', 'Controles']];
+    const tabs = [['truck', 'Camioneta'], ['bus', 'Autobús'], ['jobs', 'Trabajos'], ['manual', 'Manual'], ['controls', 'Controles']];
     let body = '';
     if (tab === 'truck') {
       const rows = H.slots.filter((s) => !['tanque', 'faros'].includes(s.id) || s.item).map((s) => {
@@ -1819,12 +1909,15 @@ export class Game {
       <li>La batería se descarga: ponla en el cargador de la cochera un buen rato.</li>
       <li>Faltan bujías, empaque de culata, filtro de aceite y la banda. En El Pistón (San Isidro) o por teléfono.</li>
       <li>El camión a San Isidro pasa en la carretera, a la salida del camino.</li></ul></div></div>`;
+    } else if (tab === 'bus') {
+      body = this.busNotes();
     } else if (tab === 'jobs') {
       const d = st.deliveries.map((q) => `<li>Paquete para <b>${esc(q.dest)}</b> · ${fmtMoney(q.pay)}</li>`).join('') || '<li>Ninguno. Pide en la paquetería de San Isidro.</li>';
       const s = st.septic.map((q) => `<li>Fosa en <b>${esc(q.dest)}</b> · ${q.done ? 'vaciada, falta descargar' : '~' + q.amount + '%'}</li>`).join('') || '<li>Ninguna. Habla con el Ing. Mendoza en la planta.</li>';
       body = `<div class="cols"><div><h4>Paquetes</h4><ul>${d}</ul><h4>Fosas sépticas</h4><ul>${s}</ul></div><div>
       <h4>Taller Hermanos Ríos</h4><ul><li>${st.taller ? esc(st.taller.title) + ' · ' + fmtMoney(st.taller.pay) : 'Sin trabajo. Habla con Beto.'}</li></ul>
       <h4>Leña</h4><ul><li>Troncos en tu patio: ${st.logs}. Don Chuy paga $140 el atado.</li></ul>
+      ${this.busJobsHtml()}
       <h4>Pedidos por teléfono</h4><ul>${st.orders.map((o) => `<li>${o.contents.length} artículos · llega ${fmtTime(o.due)}</li>`).join('') || '<li>Ninguno.</li>'}</ul></div></div>`;
     } else if (tab === 'manual') {
       body = `<div class="manual"><h4>Manual de reparación — camioneta pickup 4 cil.</h4><ol>
@@ -1840,6 +1933,15 @@ export class Game {
       <li><b>Remolque de la moto:</b> está al lado de la cochera. Apunta a la lanza y usa E para jalarlo; llévalo atrás de la moto y presiona E para engancharlo. Deja cajas y paquetes en la caja del remolque (G).</li>
       <li><b>Camilla:</b> déjala junto a la camioneta y úsala (E) para meterte abajo. Muévete con WASD o la palanca; Espacio (Saltar) para salir.</li>
       <li><b>Arranque:</b> súbete, gira la llave (K), jala el ahogador si está frío (H) y mantén Q para dar marcha.</li></ol>
+      <h4>Autobús (diésel, motor atrás)</h4><ol>
+      <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>
+      <li><b>Motor:</b> abre la tapa trasera (E). Empaque → culata diésel (8 tornillos) → 4 inyectores y el turbo encima. Filtro de diésel, marcha y batería a los lados.</li>
+      <li><b>Enfriamiento y clima:</b> radiador a la izquierda, mangueras, alternador y compresor del clima abajo, luego la banda serpentina. El equipo de clima va arriba del motor.</li>
+      <li><b>Líquidos:</b> 8 L de aceite (tapón amarillo del bloque), 10 L de anticongelante (tapón del radiador) y diésel en la gasolinera (tanque del lado izquierdo).</li>
+      <li><b>Llantas:</b> 4 llantas de 6 birlos. Con el bloque puesto se pueden quitar y poner; quita los bloques para manejar.</li>
+      <li><b>Puertas:</b> dos puertas de 2 hojas del lado derecho, con 4 tornillos. Se abren con el botón verde del tablero (X).</li>
+      <li><b>Adentro:</b> sube por una puerta abierta y camina por el pasillo. Siéntate al volante (E). Solo te puedes levantar estando parado: si te levantas andando, frena solo.</li>
+      <li><b>Viajes:</b> te llaman por teléfono (N). Recoge al grupo en la marca, abre las puertas para que suban y llévalos a sus paradas. Pagan más si llegas a tiempo, con el clima fresco (V) y sin ir con la puerta abierta.</li></ol>
       <p class="hand">Todo tornillo flojo se puede caer con el camino. ¡Aprieta todo!</p></div>`;
     } else {
       body = $('controlsTpl').innerHTML;
@@ -1986,6 +2088,7 @@ export class Game {
     st.deliveries.forEach((d) => mark(d.x, d.z, '#d07a10', 'Paquete'));
     st.septic.filter((s) => !s.done).forEach((d) => mark(d.x, d.z, '#5a3a8a', 'Fosa'));
     const vs = Math.min(2.2, 1 + (z - 1) * 0.15);
+    this.busMapMarks(ctx, tx, ty, mark, vs);
     // camioneta y moto
     const T = this.truck;
     ctx.save(); ctx.translate(tx(T.pos.x), ty(T.pos.z)); ctx.rotate(-T.yaw); ctx.scale(vs, vs);
@@ -2019,3 +2122,6 @@ export class Game {
     ctx.strokeText(t, x, y); ctx.fillStyle = color; ctx.fillText(t, x, y);
   }
 }
+
+// el autobús: comprarlo, manejarlo, caminar adentro y los viajes con pasajeros
+Object.assign(Game.prototype, BusGame);

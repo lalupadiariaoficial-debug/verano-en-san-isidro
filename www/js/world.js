@@ -643,6 +643,9 @@ export class World {
     this.buildDock();
     this.buildRanchos();
     this.buildBusStops();
+    // al final y sin usar el azar del mapa (así no cambia nada de lo que ya existía)
+    this.buildBusShed();
+    this.buildCorralon();
     this.B.build(this.group);
   }
 
@@ -1018,6 +1021,77 @@ export class World {
     this.spot('behindGarage', 0, 0.05, -5.6);
     this.spot('garageOutside', 4.6, 0.05, 2.0);
     this.places.push({ name: 'Leña (tu patio)', x: -783, z: 698, kind: 'job' });
+  }
+
+  // ---------------- TEJABÁN para el autobús (junto a la cochera) ----------------
+  buildBusShed() {
+    const B = this.B, y = this.homeY;
+    this.setBase(-735.5, y, 719, 0);
+    B.put(box(6.6, 0.08, 14.6, 2), M.concrete, 0, 0.0, 0);
+    this.floorLocal(0, 0, 6.6, 14.6, 0.04);
+    this.claim(-735.5, 719, 6.6, 14.6);
+    for (const sx of [-3, 3]) for (const sz of [-7, -3.5, 0, 3.5, 7]) {
+      B.put(box(0.15, 4.4, 0.15), M.iron, sx, 2.2, sz);
+      const p = B.pt(sx, 0, sz); this.addCircle(p.x, p.z, 0.14);
+    }
+    for (const sx of [-3, 3]) B.put(box(0.12, 0.2, 14.4), M.iron, sx, 4.35, 0);
+    for (const sz of [-7, -3.5, 0, 3.5, 7]) B.put(box(6.2, 0.12, 0.1), M.iron, 0, 4.42, sz);
+    B.put(box(7.2, 0.05, 15.4), M.lamina, 0, 4.55, 0, 0, 0, 0.06);
+    // mesa de trabajo y tarima para las piezas (lado de la cochera)
+    this.solid(-2.4, 0.42, 4.6, 0.9, 0.84, 2.6, M.wood, 1);
+    this.surfLocal(-2.4, 4.6, 0.9, 2.6, 0.86);
+    B.put(box(1.2, 0.12, 5.2), M.wood, -2.35, 0.06, -1.6);
+    this.surfLocal(-2.35, -1.6, 1.2, 5.2, 0.12);
+    this.homeLamp('busShed', 0, 4.15, -2.5, { out: true, r: 9, pool: [0, -2.5], dist: 26 });
+    this.homeLamp('busShed', 0, 4.15, 3.5, { out: true, r: 9, pool: [0, 3.5], dist: 26 });
+    this.lightSwitch('busShed', 'Apagador: focos del tejabán', 3.0, 1.3, -6.915, 1);
+    this.spot('busShed', 0, 0.04, 0.2);
+    this.spot('busShedTable', -2.4, 0.86, 4.6);
+    this.spot('busShedFloor', -2.35, 0.12, -1.6);
+    this.places.push({ name: 'Tejabán (autobús)', x: -735.5, z: 719, kind: 'home' });
+  }
+
+  // ---------------- CORRALÓN: aquí está el autobús abandonado ----------------
+  buildCorralon() {
+    const B = this.B, y = this.townY, cx = 305, cz = -223;
+    this.setBase(cx, y, cz, 0); // el frente (+z) da a la carretera
+    B.put(box(22, 0.1, 18, 3), M.dirtFloor, 0, -0.03, 0);
+    this.floorLocal(0, 0, 22, 18, 0.02);
+    // cerca de malla con portón ancho al frente (sin azar)
+    const post = (lx, lz) => { B.put(cyl(0.05, 0.05, 2.2, 6), M.iron, lx, 1.1, lz); };
+    const run = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.5)), ang = Math.atan2(x1 - x0, z1 - z0);
+      for (let i = 0; i <= n; i++) post(x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n);
+      for (const h of [0.3, 1.1, 1.9]) B.put(cyl(0.008, 0.008, L, 3), M.iron, (x0 + x1) / 2, h, (z0 + z1) / 2, Math.PI / 2, ang, 0);
+      B.put(box(0.02, 1.7, L), M.fins, (x0 + x1) / 2, 1.1, (z0 + z1) / 2, 0, ang, 0);
+      const a = B.pt(x0, 0, z0), b = B.pt(x1, 0, z1);
+      this.addBox(Math.min(a.x, b.x) - 0.08, Math.min(a.z, b.z) - 0.08, Math.max(a.x, b.x) + 0.08, Math.max(a.z, b.z) + 0.08);
+    };
+    run(-11, -9, 11, -9); run(-11, -9, -11, 9); run(11, -9, 11, 9);
+    run(-11, 9, -4.5, 9); run(4.5, 9, 11, 9);
+    this.sign(-7.7, 2.4, 9.1, 5.6, 0.8, 'CORRALÓN EL FIERRO · COMPRA-VENTA', '#3a2a1a', '#f2c230');
+    for (const sx of [-7.7 - 2.6, -7.7 + 2.6]) B.put(cyl(0.05, 0.05, 2.4, 6), M.iron, sx, 1.2, 9.1);
+    // caseta del encargado
+    this.solid(7.5, 1.25, -5.5, 4, 2.5, 3.2, M.stucco('#c9b48a'), 2);
+    B.put(box(4.4, 0.1, 3.8), M.lamina, 7.5, 2.6, -5.3);
+    B.put(box(1.0, 2.0, 0.06), M.woodDark, 6.6, 1.0, -3.88);
+    B.put(box(1.1, 0.9, 0.06), M.glass, 8.5, 1.4, -3.88);
+    this.npc(7.0, -2.9, 0.2, 'corralon', 'Don Fermín');
+    this.hit(7.0, 1.0, -2.9, 1.0, 2.0, 1.0, 'corralon', 'Hablar con Don Fermín (corralón)');
+    // fierros viejos: carcachas, llantas y tambos (solo adorno)
+    const wreck = (lx, lz, ry, col) => {
+      const m = M.stucco(col);
+      B.put(box(1.7, 0.6, 4.1), m, lx, 0.45, lz, 0, ry, 0.04);
+      B.put(box(1.5, 0.5, 2.0), m, lx + Math.sin(ry) * -0.3, 0.98, lz + Math.cos(ry) * -0.3, 0, ry, 0);
+      const p = B.pt(lx, 0, lz); this.addCircle(p.x, p.z, 1.5);
+    };
+    wreck(-8, -5.5, 0.3, '#6a5040'); wreck(-7.5, 3.5, -0.2, '#4a5a6a'); wreck(8.5, 3.8, 1.4, '#7a3a2a');
+    for (let i = 0; i < 6; i++) B.put(cyl(0.36, 0.36, 0.26, 14), M.rubber, -9.3 + (i % 2) * 0.1, 0.14 + i * 0.27, -0.2);
+    for (const [lx, lz] of [[9.6, -1.2], [10.1, -0.2], [3.8, -7.9]]) { B.put(cyl(0.3, 0.3, 0.9, 12), M.ironRust, lx, 0.45, lz); const p = B.pt(lx, 0, lz); this.addCircle(p.x, p.z, 0.32); }
+    this.spot('corralonBus', -1.2, 0.0, -1.0);
+    this.spot('corralonGate', 0, 0.0, 12);
+    this.claim(cx, cz, 22, 18);
+    this.places.push({ name: 'Corralón El Fierro', x: cx, z: cz, kind: 'shop' });
   }
 
   fence(pts, h = 1.2) {

@@ -53,6 +53,7 @@ export class Touch {
         <button data-a="pause" aria-label="Pausa">❚❚</button>
         <button data-a="notes">Libreta</button>
         <button data-a="map">Mapa</button>
+        <button data-a="phone">Llamadas</button>
       </div>
       <div class="tPad" data-m="foot">
         <button data-a="loosen">Aflojar</button>
@@ -72,6 +73,17 @@ export class Touch {
         <button data-a="hb">Freno mano</button>
         <button data-a="lights">Luces</button>
         <button data-a="exit">Bajar</button>
+        <button class="big" data-a="crank">Marcha</button>
+      </div>
+      <div class="tPad" data-m="bus">
+        <button data-a="bign">Llave</button>
+        <button data-a="bup">Cambio ▲</button>
+        <button data-a="bdown">Cambio ▼</button>
+        <button data-a="bhb">Freno mano</button>
+        <button data-a="blights">Luces</button>
+        <button data-a="bdoors">Puertas</button>
+        <button data-a="bac">Clima</button>
+        <button data-a="exit">Levantarse</button>
         <button class="big" data-a="crank">Marcha</button>
       </div>
       <div class="tPad" data-m="moto">
@@ -109,6 +121,14 @@ export class Touch {
       lights: () => { const t = T(); t.lights = !t.lights; g.audio.click(); },
       exit: () => g.interact(),
       mbrake: () => { I.jump = true; },
+      phone: () => g.openPhone(),
+      bign: () => { const b = g.bus; b.ignition = !b.ignition; g.audio.click(); if (!b.ignition && b.eng.running) b.eng.running = false; },
+      bup: () => { g.bus.shiftUp(); g.audio.click(); },
+      bdown: () => { g.bus.shiftDown(); g.audio.click(); },
+      bhb: () => { g.bus.handbrake = !g.bus.handbrake; g.audio.click(); },
+      blights: () => { g.bus.lights = !g.bus.lights; g.audio.click(); },
+      bdoors: () => g.busDoors(),
+      bac: () => g.busAC(),
       mlights: () => g.motoLights(),
       mengine: () => g.motoEngine(),
     };
@@ -123,7 +143,7 @@ export class Touch {
       const a = b.dataset.a;
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation();
-        if (!this.active() && !['notes', 'map'].includes(a)) return;
+        if (!this.active() && !['notes', 'map', 'phone'].includes(a)) return;
         b.classList.add('press');
         try { b.setPointerCapture(e.pointerId); } catch (_) {}
         g.audio.init();
@@ -193,7 +213,7 @@ export class Touch {
     if (!this.enabled) return;
     const g = this.g, I = g.input;
     if (!this.active()) return;
-    const mode = g.riding ? 'moto' : g.driving ? 'truck' : 'foot';
+    const mode = g.riding ? 'moto' : g.driving ? 'truck' : g.busMode === 'drive' ? 'bus' : 'foot';
     if (mode !== this.mode) {
       this.mode = mode;
       for (const p of this.pads) p.hidden = p.dataset.m !== mode;

@@ -232,6 +232,96 @@ export const DEFS = {
   pintura_verde: { name: 'Pintura en aerosol (verde)', kind: 'pintura', color: '#2c5236', price: 350, size: [0.07, 0.2, 0.07], build: () => grp(mesh(cyl(0.032, 0.032, 0.18, 12), new THREE.MeshStandardMaterial({ color: '#2c5236', metalness: 0.5, roughness: 0.3 }))) },
   pintura_negra: { name: 'Pintura en aerosol (negro)', kind: 'pintura', color: '#141414', price: 350, size: [0.07, 0.2, 0.07], build: () => grp(mesh(cyl(0.032, 0.032, 0.18, 12), new THREE.MeshStandardMaterial({ color: '#141414', metalness: 0.5, roughness: 0.3 }))) },
   pintura_blanca: { name: 'Pintura en aerosol (blanco)', kind: 'pintura', color: '#e6e2d6', price: 350, size: [0.07, 0.2, 0.07], build: () => grp(mesh(cyl(0.032, 0.032, 0.18, 12), new THREE.MeshStandardMaterial({ color: '#e6e2d6', metalness: 0.5, roughness: 0.3 }))) },
+
+  // ----- autobús (motor diésel atrás) -----
+  b_empaque: { name: 'Empaque de culata diésel', kind: 'b_empaque', bus: true, price: 650, size: [1.0, 0.012, 0.4], bolts: [], build: () => grp(mesh(box(1.0, 0.008, 0.4), pm().gasket)) },
+  b_culata: {
+    name: 'Culata diésel', kind: 'b_culata', bus: true, price: 5200, size: [1.0, 0.16, 0.4],
+    bolts: [-0.42, -0.14, 0.14, 0.42].flatMap((x) => [b(x, 0.08, 0.15, Y), b(x, 0.08, -0.15, Y)]),
+    build: () => grp(mesh(box(1.0, 0.16, 0.4), pm().alu), mesh(box(0.96, 0.03, 0.36), pm().iron, 0, -0.07, 0), mesh(box(0.9, 0.04, 0.12), pm().valve, 0, 0.09, 0)),
+  },
+  b_inyector: {
+    name: 'Inyector diésel', kind: 'b_inyector', bus: true, price: 950, size: [0.06, 0.16, 0.06], bolts: [b(0.035, 0.03, 0, Y)],
+    build: () => grp(mesh(cyl(0.018, 0.014, 0.16, 10), M.chrome), mesh(cyl(0.026, 0.026, 0.04, 10), pm().gold, 0, 0.05, 0), mesh(box(0.05, 0.012, 0.03), M.metalDark, 0.03, 0.02, 0)),
+  },
+  b_turbo: {
+    name: 'Turbo de serie', kind: 'b_turbo', bus: true, price: 4800, power: 1, size: [0.3, 0.26, 0.3],
+    bolts: [b(0.1, 0.08, -0.15, [0, 0, -1]), b(-0.1, 0.08, -0.15, [0, 0, -1]), b(0, -0.1, -0.15, [0, 0, -1])],
+    build: () => grp(mesh(new THREE.TorusGeometry(0.09, 0.05, 10, 18), pm().iron), mesh(cyl(0.07, 0.07, 0.16, 14), pm().alu, 0, 0, 0.05, Math.PI / 2, 0, 0), mesh(cyl(0.04, 0.04, 0.14, 10), pm().iron, 0.12, 0.06, 0, 0, 0, Math.PI / 2)),
+  },
+  b_turbo_dep: {
+    name: 'Turbo de alto flujo (+30% potencia)', kind: 'b_turbo', bus: true, mod: true, price: 11000, power: 1.3, size: [0.32, 0.3, 0.32],
+    bolts: [b(0.1, 0.08, -0.16, [0, 0, -1]), b(-0.1, 0.08, -0.16, [0, 0, -1]), b(0, -0.11, -0.16, [0, 0, -1])],
+    build: () => grp(mesh(new THREE.TorusGeometry(0.1, 0.055, 10, 18), M.chrome), mesh(cyl(0.08, 0.08, 0.18, 14), pm().blue, 0, 0, 0.05, Math.PI / 2, 0, 0), mesh(cyl(0.045, 0.045, 0.16, 10), M.chrome, 0.13, 0.06, 0, 0, 0, Math.PI / 2)),
+  },
+  b_radiador: {
+    name: 'Radiador del autobús', kind: 'b_radiador', bus: true, price: 4200, size: [0.58, 0.68, 0.08],
+    bolts: [b(0.26, 0.31, -0.04, [0, 0, -1]), b(-0.26, 0.31, -0.04, [0, 0, -1]), b(0.26, -0.31, -0.04, [0, 0, -1]), b(-0.26, -0.31, -0.04, [0, 0, -1])],
+    build: () => grp(mesh(box(0.52, 0.62, 0.06), M.fins), mesh(box(0.58, 0.05, 0.08), M.metalDark, 0, 0.33, 0), mesh(box(0.58, 0.05, 0.08), M.metalDark, 0, -0.33, 0)),
+  },
+  b_mangueras: {
+    name: 'Mangueras del radiador (juego)', kind: 'b_mangueras', bus: true, price: 380, size: [0.5, 0.06, 0.06], bolts: [b(0.22, 0.035, 0, Y), b(-0.22, 0.035, 0, Y)],
+    build: () => grp(mesh(cyl(0.03, 0.03, 0.5, 8), M.rubber, 0, 0, 0, 0, 0, Math.PI / 2), mesh(cyl(0.022, 0.022, 0.3, 8), M.rubber, -0.1, -0.06, 0.04, 0, 0, Math.PI / 2 + 0.4)),
+  },
+  b_alternador: {
+    name: 'Alternador 24V', kind: 'b_alternador', bus: true, price: 3200, size: [0.22, 0.22, 0.2], bolts: [b(0, 0.1, -0.1, [0, 0, -1]), b(0, -0.1, -0.1, [0, 0, -1])],
+    build: () => grp(mesh(cyl(0.1, 0.1, 0.18, 16), pm().alu, 0, 0, 0, Math.PI / 2, 0, 0), mesh(cyl(0.045, 0.045, 0.04, 12), M.metalDark, 0, 0, -0.1, Math.PI / 2, 0, 0)),
+  },
+  b_compresor: {
+    name: 'Compresor del clima', kind: 'b_compresor', bus: true, price: 3800, size: [0.24, 0.22, 0.24], bolts: [b(0.1, 0.09, -0.12, [0, 0, -1]), b(-0.1, 0.09, -0.12, [0, 0, -1]), b(0, -0.1, -0.12, [0, 0, -1])],
+    build: () => grp(mesh(cyl(0.1, 0.1, 0.22, 16), M.metalDark, 0, 0, 0, Math.PI / 2, 0, 0), mesh(cyl(0.06, 0.06, 0.04, 14), M.chrome, 0, 0, -0.12, Math.PI / 2, 0, 0), mesh(box(0.06, 0.06, 0.1), pm().alu, 0.1, 0.08, 0)),
+  },
+  b_banda: {
+    name: 'Banda serpentina', kind: 'b_banda', bus: true, price: 420, size: [0.9, 0.3, 0.02], bolts: [b(0.4, 0, -0.012, [0, 0, -1])],
+    build: () => { const t = mesh(new THREE.TorusGeometry(0.15, 0.008, 6, 40), M.rubber); t.scale.set(2.8, 0.75, 1); return grp(t); },
+  },
+  b_marcha: {
+    name: 'Marcha diésel', kind: 'b_marcha', bus: true, price: 2600, size: [0.14, 0.14, 0.3], bolts: [b(0.04, 0.06, -0.15, [0, 0, -1]), b(-0.04, -0.06, -0.15, [0, 0, -1])],
+    build: () => grp(mesh(cyl(0.065, 0.065, 0.28, 14), M.metalDark, 0, 0, 0, Math.PI / 2, 0, 0), mesh(cyl(0.035, 0.035, 0.12, 10), M.metal, 0, 0.08, 0.02, Math.PI / 2, 0, 0)),
+  },
+  b_filtro_diesel: {
+    name: 'Filtro de diésel', kind: 'b_filtro_diesel', bus: true, price: 280, size: [0.1, 0.18, 0.1], bolts: [b(0, 0.095, 0, Y)],
+    build: () => grp(mesh(cyl(0.05, 0.05, 0.18, 14), M.yellow), mesh(cyl(0.052, 0.052, 0.03, 14), M.metalDark, 0, 0.08, 0)),
+  },
+  b_clima: {
+    name: 'Equipo de clima de serie', kind: 'b_clima', bus: true, price: 6500, cool: 1, size: [0.7, 0.25, 0.4], bolts: [b(0.32, 0.13, 0.17, Y), b(-0.32, 0.13, 0.17, Y), b(0.32, 0.13, -0.17, Y), b(-0.32, 0.13, -0.17, Y)],
+    build: () => grp(mesh(box(0.7, 0.24, 0.4), M.white), mesh(box(0.6, 0.02, 0.3), M.fins, 0, 0.125, 0), mesh(cyl(0.012, 0.012, 0.3, 6), M.copper, 0.3, -0.05, -0.2, Math.PI / 2, 0, 0)),
+  },
+  b_clima_pro: {
+    name: 'Clima de alta potencia (enfría el doble)', kind: 'b_clima', bus: true, mod: true, price: 14000, cool: 2, size: [0.7, 0.25, 0.4], bolts: [b(0.32, 0.13, 0.17, Y), b(-0.32, 0.13, 0.17, Y), b(0.32, 0.13, -0.17, Y), b(-0.32, 0.13, -0.17, Y)],
+    build: () => grp(mesh(box(0.7, 0.24, 0.4), pm().blue), mesh(box(0.6, 0.02, 0.3), M.fins, 0, 0.125, 0), mesh(cyl(0.012, 0.012, 0.3, 6), M.copper, 0.3, -0.05, -0.2, Math.PI / 2, 0, 0), mesh(cyl(0.08, 0.08, 0.03, 16), M.chrome, -0.15, 0.13, 0)),
+  },
+  b_llanta: {
+    name: 'Llanta de autobús', kind: 'b_llanta', bus: true, price: 2600, radius: 0.5, grip: 1, size: [0.32, 1.0, 1.0],
+    bolts: [0, 1, 2, 3, 4, 5].map((i) => b(0.165, Math.cos((i / 6) * 6.283) * 0.1, Math.sin((i / 6) * 6.283) * 0.1, X)),
+    build: () => tire(0.5, 0.32, false),
+  },
+  b_llanta_dep: {
+    name: 'Llanta de alto rendimiento, rin de aluminio (+agarre)', kind: 'b_llanta', bus: true, mod: true, price: 5200, radius: 0.5, grip: 1.3, size: [0.34, 1.0, 1.0],
+    bolts: [0, 1, 2, 3, 4, 5].map((i) => b(0.175, Math.cos((i / 6) * 6.283) * 0.1, Math.sin((i / 6) * 6.283) * 0.1, X)),
+    build: () => { const g = tire(0.5, 0.34, false); g.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.35, 24), M.chrome, 0, 0, 0, 0, 0, Math.PI / 2)); return g; },
+  },
+  b_susp_serie: {
+    name: 'Suspensión de muelles (autobús)', kind: 'b_susp', bus: true, price: 6000, comfort: 1, size: [1.9, 0.12, 6.0], bolts: [b(0.8, -0.06, 2.6, NY), b(-0.8, -0.06, 2.6, NY), b(0.8, -0.06, -2.6, NY), b(-0.8, -0.06, -2.6, NY)],
+    build: () => grp(mesh(box(0.1, 0.08, 6.0), pm().iron, 0.8, 0, 0), mesh(box(0.1, 0.08, 6.0), pm().iron, -0.8, 0, 0)),
+  },
+  b_susp_aire: {
+    name: 'Suspensión de aire (viaje más suave)', kind: 'b_susp', bus: true, mod: true, price: 15000, comfort: 1.6, size: [1.9, 0.2, 6.0], bolts: [b(0.8, -0.1, 2.6, NY), b(-0.8, -0.1, 2.6, NY), b(0.8, -0.1, -2.6, NY), b(-0.8, -0.1, -2.6, NY)],
+    build: () => { const g = grp(mesh(box(0.12, 0.08, 6.0), M.yellow, 0.8, 0, 0), mesh(box(0.12, 0.08, 6.0), M.yellow, -0.8, 0, 0)); for (const s of [-1, 1]) for (const t of [-2.6, 2.6]) g.add(mesh(cyl(0.14, 0.14, 0.18, 14), M.rubber, s * 0.8, 0.12, t)); return g; },
+  },
+  b_puerta: {
+    name: 'Puerta del autobús (2 hojas)', kind: 'b_puerta', bus: true, price: 3400, size: [0.1, 2.0, 1.1],
+    bolts: [b(-0.06, 0.9, 0.52, NX), b(-0.06, -0.9, 0.52, NX), b(-0.06, 0.9, -0.52, NX), b(-0.06, -0.9, -0.52, NX)],
+    build: () => {
+      const leaf = (z) => grp(mesh(box(0.04, 1.96, 0.5), M.glassClear, 0, 0, 0), mesh(box(0.05, 1.96, 0.04), M.metalDark, 0, 0, 0.23), mesh(box(0.05, 1.96, 0.04), M.metalDark, 0, 0, -0.23), mesh(box(0.05, 0.05, 0.5), M.metalDark, 0, 0.96, 0), mesh(box(0.05, 0.05, 0.5), M.metalDark, 0, -0.96, 0), mesh(box(0.05, 0.6, 0.5), M.metalDark, 0, -0.66, 0));
+      const l1 = leaf(0), l2 = leaf(0);
+      l1.position.z = -0.26; l2.position.z = 0.26;
+      const g = grp(mesh(box(0.06, 0.06, 1.1), M.metalDark, -0.03, 1.0, 0), mesh(box(0.06, 0.06, 1.1), M.metalDark, -0.03, -1.0, 0), l1, l2);
+      g.userData.leaves = [l1, l2];
+      return g;
+    },
+  },
+  b_asientos: { name: 'Juego de asientos reclinables de lujo', kind: 'b_kit', bus: true, mod: true, price: 9000, size: [0.8, 0.6, 0.6], build: () => grp(mesh(box(0.8, 0.6, 0.6), M.cardboard), mesh(box(0.5, 0.3, 0.02), pm().blue, 0, 0.05, 0.31)) },
 };
 // fix torta builder (simple)
 DEFS.torta.build = () => { const m = mesh(new THREE.SphereGeometry(0.08, 10, 6), pm().food); m.scale.set(1.1, 0.5, 0.7); return grp(m); };
@@ -278,6 +368,31 @@ export const SEDAN_SLOTS = [
   { id: 'bateria', kind: 'bateria', pos: [-0.48, 0.82, 1.75], bay: true },
   ...[-0.18, -0.06, 0.06, 0.18].map((z, i) => ({ id: 'bujia' + (i + 1), kind: 'bujia', pos: [-0.25, 0.9, 1.5 + z], bay: true })),
   { id: 'filtro_aceite', kind: 'filtro_aceite', pos: [-0.27, 0.6, 1.4] },
+];
+
+// autobús: el motor va atrás (z negativa), se abre con la tapa trasera
+export const BUS_SLOTS = [
+  { id: 'b_empaque', kind: 'b_empaque', pos: [0, 1.266, -4.25], bay: true },
+  { id: 'b_culata', kind: 'b_culata', pos: [0, 1.352, -4.25], req: Rq('b_empaque'), bay: true },
+  ...[-0.36, -0.12, 0.12, 0.36].map((x, i) => ({ id: 'b_iny' + (i + 1), kind: 'b_inyector', pos: [x, 1.51, -4.3], req: Rq('b_culata'), bay: true })),
+  { id: 'b_turbo', kind: 'b_turbo', pos: [0.8, 1.3, -4.35], req: Rq('b_culata'), bay: true },
+  { id: 'b_radiador', kind: 'b_radiador', pos: [-0.92, 1.2, -4.62], bay: true },
+  { id: 'b_mangueras', kind: 'b_mangueras', pos: [-0.5, 1.6, -4.5], req: Rq('b_radiador', 'b_culata'), bay: true },
+  { id: 'b_alternador', kind: 'b_alternador', pos: [0.42, 0.8, -4.62], bay: true },
+  { id: 'b_compresor', kind: 'b_compresor', pos: [-0.3, 0.8, -4.62], bay: true },
+  { id: 'b_banda', kind: 'b_banda', pos: [0.06, 0.8, -4.76], req: Rq('b_alternador', 'b_compresor'), bay: true },
+  { id: 'b_marcha', kind: 'b_marcha', pos: [0.78, 0.82, -4.35], bay: true },
+  { id: 'bateria', kind: 'bateria', pos: [0.98, 0.82, -4.75], bay: true },
+  { id: 'b_filtro_diesel', kind: 'b_filtro_diesel', pos: [0.48, 1.08, -4.68], bay: true },
+  { id: 'filtro_aceite', kind: 'filtro_aceite', pos: [-0.68, 0.72, -4.6], bay: true },
+  { id: 'b_clima', kind: 'b_clima', pos: [0, 1.76, -4.62], bay: true },
+  { id: 'puerta1', kind: 'b_puerta', pos: [-1.25, 1.85, 4.05], door: 0 },
+  { id: 'puerta2', kind: 'b_puerta', pos: [-1.25, 1.85, 0], door: 1 },
+  { id: 'wFL', kind: 'b_llanta', pos: [1.08, 0.5, 3.0], rot: [0, 0, 0], wheel: 0 },
+  { id: 'wFR', kind: 'b_llanta', pos: [-1.08, 0.5, 3.0], rot: [0, Math.PI, 0], wheel: 1 },
+  { id: 'wRL', kind: 'b_llanta', pos: [1.08, 0.5, -2.6], rot: [0, 0, 0], wheel: 2 },
+  { id: 'wRR', kind: 'b_llanta', pos: [-1.08, 0.5, -2.6], rot: [0, Math.PI, 0], wheel: 3 },
+  { id: 'b_susp', kind: 'b_susp', pos: [0, 0.48, 0.2] },
 ];
 
 // ---------- host ----------
