@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BUS_F, BUS_SEATS, BUS_DOORS, BUS_TANK, BUS_OIL, BUS_COOL, BUS_HX, BUS_HZ } from './bus.js';
 import { makePerson } from './npc.js';
-import { BOLT_MAX, updateBoltVisual } from './parts.js';
+import { BOLT_MAX, updateBoltVisual, DEFS } from './parts.js';
 import { clamp, fmtMoney, fmtTime } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -163,6 +163,28 @@ export const BusGame = {
   busWarn(k, msg, every = 6) {
     const t = performance.now() / 1000, W = this._bw || (this._bw = {});
     if (!W[k] || t - W[k] > every) { W[k] = t; this.toast(msg); }
+  },
+
+  // regalo de una sola vez (partidas que ya existían): piezas caras del autobús que le falten, junto a él
+  busGiftParts() {
+    const st = this.state, B = this.bus, H = B.host;
+    st.busGift1 = true;
+    const loose = [...this.items.all.values()].filter((i) => i.def.bus && i.loc.t !== 'slot');
+    const want = [];
+    for (const id of ['b_culata', 'b_turbo', 'b_radiador', 'b_alternador', 'b_compresor', 'b_marcha', 'b_valv_puerta', 'b_clima', 'b_puerta']) {
+      const kind = DEFS[id].kind, need = H.slots.filter((s) => s.kind === kind && !s.item).length, have = loose.filter((i) => i.def.kind === kind).length;
+      for (let k = have; k < need; k++) want.push(id);
+    }
+    const wheels = H.slots.filter((s) => s.kind === 'b_llanta' && !s.item).length - loose.filter((i) => i.def.kind === 'b_llanta').length;
+    for (let k = 0; k < wheels; k++) want.push('b_llanta');
+    if (!want.length) return;
+    // del lado del chofer (sin puerta), en fila a lo largo del autobús
+    want.forEach((id, i) => {
+      const it = this.items.create(id), lz = 3.2 - (i >> 1) * 1.05, w = B.toWorld(i % 2 ? 2.85 : 2.0, lz);
+      this.items.placeWorld(it, w.x, this.world.groundAt(w.x, w.z, B.pos.y + 1), w.z, B.yaw + (id === 'b_llanta' ? Math.PI / 2 : 0));
+    });
+    const total = want.reduce((a, id) => a + DEFS[id].price, 0);
+    this.toast(`🎁 Te dejaron ${want.length} piezas del autobús junto a él (del lado del chofer), valen ${fmtMoney(total)}.`);
   },
 
   // ---------------- botones ----------------

@@ -195,7 +195,7 @@ export class Game {
       money: 3200, minutes: 9 * 60 + 30, needs: { hunger: 80, thirst: 75, energy: 85, health: 100 },
       tools: { wrench: false, axe: false }, equip: 'hands', hasKeys: false,
       flags: {}, deliveries: [], septic: [], septicOffer: null, orders: [], taller: null, logs: 18, logsDay: 1, held: null,
-      homeLights: { ...HOME_LIGHTS }, bus: this.busNewState(),
+      homeLights: { ...HOME_LIGHTS }, bus: this.busNewState(), busGift1: true,
     };
     this.busAbandoned();
     this.truck.placeAt(S.truckStart.x, S.truckStart.z, Math.PI);
@@ -997,7 +997,12 @@ export class Game {
         const d = DEFS[id], q = cart[id] || 0;
         return `<div class="srow${d.mod ? ' mod' : ''}"><span class="nm">${esc(d.name)}</span><span class="pr">${fmtMoney(d.price)}</span><span class="qty"><button data-a="-" data-id="${id}">−</button><b>${q}</b><button data-a="+" data-id="${id}">+</button></span></div>`;
       }).join('');
+      // guardar dónde iba la lista para que no regrese hasta arriba al picar + o −
+      const card = document.querySelector('#modal .card'), oldList = $('mBody').querySelector('.shop');
+      const keep = [card ? card.scrollTop : 0, oldList ? oldList.scrollTop : 0];
       $('mBody').innerHTML = `<p class="sub">${phone ? 'Catálogo por teléfono: te lo dejan en el porche en unas 2 horas. Envío $150.' : 'Tus compras quedan junto al mostrador.'} Tienes <b>${fmtMoney(st.money)}</b>.</p><div class="shop">${rows}</div><p class="total">Total: <b>${fmtMoney(tot)}</b></p>`;
+      if (card) card.scrollTop = keep[0];
+      const newList = $('mBody').querySelector('.shop'); if (newList) newList.scrollTop = keep[1];
       $('mBody').querySelectorAll('button[data-id]').forEach((b) => (b.onclick = () => { const id = b.dataset.id; cart[id] = clamp((cart[id] || 0) + (b.dataset.a === '+' ? 1 : -1), 0, 9); if (!cart[id]) delete cart[id]; render(); }));
       return tot;
     };
@@ -1602,6 +1607,7 @@ export class Game {
     const bres = this.bus.update(dt, this.input, this.busMode === 'drive', this);
     this.cullParts();
     this.updateBusCalls();
+    if (st.bus?.owned && !st.busGift1) this.busGiftParts();
     this.updateTrip(dt);
     // vehicle
     const res = T.update(dt, this.input, this.driving, this);
