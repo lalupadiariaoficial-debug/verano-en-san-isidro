@@ -1313,7 +1313,7 @@ export class Game {
       it.data.taller = true;
       const sp = def === 'llanta_auto' ? { ...S.tallerBay } : S.tallerShelf;
       const ca = Math.cos(sp.ry), sa = Math.sin(sp.ry);
-      const dx = def === 'llanta_auto' ? 3.2 : (i - 1.5) * 0.5, dz = def === 'llanta_auto' ? -2 + i * 0.8 : 0;
+      const dx = def === 'llanta_auto' ? 3.2 : (i - 1.5) * 0.625, dz = def === 'llanta_auto' ? -2 + i * 0.8 : 0;
       this.items.placeWorld(it, sp.x + dx * ca + dz * sa, sp.y, sp.z - dx * sa + dz * ca, sp.ry);
     });
     this.state.taller = job;

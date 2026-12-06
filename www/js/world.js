@@ -810,13 +810,22 @@ export class World {
       B.put(box(15.5, 0.01, 13.5, 3), M.oil, 0, lf + 0.05, 0);
       this.solid(-5, lf + 0.48, -6.2, 5, 0.96, 0.8, M.metalDark, 1);
       this.surfLocal(-5, -6.2, 5, 0.8, lf + 0.96);
-      this.solid(5, lf + 1.2, -6.3, 5, 2.4, 0.6, M.metalDark, 1);
-      this.surfLocal(5, -6.3, 5, 0.6, lf + 1.2);
+      // estante abierto con huecos cuadrados (8 columnas x 4 niveles) para ver las piezas
+      {
+        const sx = 5, sz = -6.3, W = 5, D = 0.6, Hs = 2.4, cols = 8, levels = [0.06, 0.64, 1.22, 1.8, 2.38];
+        B.put(box(W, Hs, 0.03), M.metalDark, sx, lf + Hs / 2, sz - D / 2 + 0.015);
+        for (const ly of levels) {
+          B.put(box(W, 0.04, D), M.metalDark, sx, lf + ly, sz);
+          if (ly < 2.3) this.surfLocal(sx, sz, W - 0.1, D - 0.06, lf + ly + 0.02);
+        }
+        for (let c = 0; c <= cols; c++) B.put(box(0.035, Hs, D), M.metalDark, sx - W / 2 + (W * c) / cols, lf + Hs / 2, sz);
+        this.colLocal(sx, lf + Hs / 2, sz, W, Hs, D);
+      }
       for (let i = 0; i < 8; i++) B.put(cyl(0.33, 0.33, 0.22, 14), M.rubber, 7.2, lf + 0.12 + i * 0.23, 3);
       this.npc(-6.5, -3.5, 0.8, 'taller', 'Beto Ríos', lf);
       this.hit(-6.5, lf + 1.0, -3.5, 1, 2, 1, 'taller', 'Hablar con Beto (trabajos de taller)');
       this.spot('tallerBay', 0, lf + 0.05, 0.5);
-      this.spot('tallerShelf', 5, lf + 1.2, -6.3);
+      this.spot('tallerShelf', 5, lf + 1.24, -6.25);
       this.spot('tallerBench', -5, lf + 0.96, -6.2);
       this.lamp(-3, lf + 4.0, 0); this.lamp(3, lf + 4.0, 0);
       this.places.push({ name: 'Taller Hermanos Ríos', x, z, kind: 'job' });
