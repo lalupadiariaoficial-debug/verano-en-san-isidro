@@ -319,6 +319,7 @@ export class Truck {
       throttle = input.fwd ? 1 : 0;
       brake = input.back ? 1 : 0;
       steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      if (input.steerAxis !== undefined) { steerIn = input.steerAxis; throttle = input.thrAxis; brake = input.brakeAxis; }
     }
     e.throttle = throttle;
     this.updateEngine(dt, driving && input.key, throttle, game);
@@ -327,7 +328,7 @@ export class Truck {
     const wheelsIn = [0, 1, 2, 3].map((i) => this.wheelR(i) > 0);
     const onBlocks = this.blocks.some((b) => b);
     const speedAbs = this.vel.length();
-    const steerMax = 0.62 / (1 + speedAbs * 0.06);
+    const steerMax = Math.min(0.62 / (1 + speedAbs * 0.06), Math.atan((3.05 * 8) / Math.max(1, speedAbs * speedAbs)));
     this.steer += (steerIn * steerMax - this.steer) * Math.min(1, dt * 5);
     // ground
     const fwd = new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw));

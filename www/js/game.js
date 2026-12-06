@@ -85,6 +85,7 @@ export class Game {
     this.touch = new Touch(this);
     if (this.touch.enabled) this.setQuality('bajo');
     this.buildMapImage();
+    this.setupMapControls();
     this.jobHits = [];
     this.state = null;
     this.resize();
@@ -1539,12 +1540,13 @@ export class Game {
   }
 
   buildMapImage() {
-    const W = this.world, S = 600;
+    // solo el relieve; caminos, casas y nombres se dibujan encima con el zoom
+    const W = this.world, S = 800;
     const c = document.createElement('canvas'); c.width = c.height = S;
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(S, S);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const wx = (x / S) * 2 * HALF - HALF, wz = (y / S) * 2 * HALF - HALF;
+      const wx = ((x + 0.5) / S) * 2 * HALF - HALF, wz = ((y + 0.5) / S) * 2 * HALF - HALF;
       const h = W.heightAt(wx, wz);
       const n = W.normalAt(wx, wz);
       const shade = 0.75 + n.x * 0.5 - n.z * 0.2;
@@ -1555,46 +1557,150 @@ export class Game {
       img.data[i] = r * shade; img.data[i + 1] = g * shade; img.data[i + 2] = b * shade; img.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
+    this.mapBase = c;
+    this.mapView = { zoom: 1, cx: 0, cz: 0 };
+  }
+
+  setupMapControls() {
+    const cv = $('map'), V = () => this.mapView;
+    const clampView = () => {
+      const v = V(), half = HALF / v.zoom;
+      v.zoom = clamp(v.zoom, 1, 10);
+      v.cx = clamp(v.cx, -HALF + half, HALF - half);
+      v.cz = clamp(v.cz, -HALF + half, HALF - half);
+    };
+    const zoomAt = (f, px, py) => {
+      const v = V(), S = cv.width, k = (S / (2 * HALF)) * v.zoom;
+      const wx = v.cx + (px - S / 2) / k, wz = v.cz + (py - S / 2) / k;
+      v.zoom = clamp(v.zoom * f, 1, 10);
+      const k2 = (S / (2 * HALF)) * v.zoom;
+      v.cx = wx - (px - S / 2) / k2; v.cz = wz - (py - S / 2) / k2;
+      clampView(); this.drawMap();
+    };
+    this.mapZoom = (f) => zoomAt(f, cv.width / 2, cv.height / 2);
+    this.mapCenter = () => { const v = V(); v.zoom = Math.max(v.zoom, 3); v.cx = this.player.pos.x; v.cz = this.player.pos.z; clampView(); this.drawMap(); };
+    this.mapAll = () => { Object.assign(V(), { zoom: 1, cx: 0, cz: 0 }); this.drawMap(); };
+    const rel = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * (cv.width / r.width), y: (e.clientY - r.top) * (cv.height / r.height) }; };
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = rel(e); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, p.x, p.y); }, { passive: false });
+    // arrastrar para mover, pellizcar con dos dedos para acercar
+    const ptrs = new Map();
+    let pinch = 0;
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, rel(e)); pinch = 0; });
+    cv.addEventListener('pointermove', (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      const p = rel(e), prev = ptrs.get(e.pointerId);
+      ptrs.set(e.pointerId, p);
+      if (ptrs.size === 1) {
+        const v = V(), k = (cv.width / (2 * HALF)) * v.zoom;
+        v.cx -= (p.x - prev.x) / k; v.cz -= (p.y - prev.y) / k;
+        clampView(); this.drawMap();
+      } else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        pinch = d;
+      }
+    });
+    const up = (e) => { ptrs.delete(e.pointerId); pinch = 0; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('mapIn').onclick = () => this.mapZoom(1.6);
+    $('mapOut').onclick = () => this.mapZoom(1 / 1.6);
+    $('mapMe').onclick = () => this.mapCenter();
+    $('mapAll').onclick = () => this.mapAll();
+  }
+
+  drawMap() {
+    const cv = $('map'), ctx = cv.getContext('2d');
+    const short = innerHeight < 500;
+    const S = Math.round(Math.min(short ? innerWidth - 200 : innerWidth * 0.94, innerHeight * (short ? 0.94 : 0.8), 900));
+    this._labels = [];
+    if (cv.width !== S) cv.width = cv.height = S;
+    const v = this.mapView, z = v.zoom;
+    const k = (S / (2 * HALF)) * z;
+    const tx = (x) => (x - v.cx) * k + S / 2, ty = (zz) => (zz - v.cz) * k + S / 2;
+    // relieve
+    const B = this.mapBase, bs = B.width / (2 * HALF);
+    const sx = (v.cx - HALF / z + HALF) * bs, sw = (2 * HALF / z) * bs;
+    const sy = (v.cz - HALF / z + HALF) * bs;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(B, sx, sy, sw, sw, 0, 0, S, S);
+    const W = this.world;
+    // casas y edificios
+    if (z >= 2.2) {
+      ctx.fillStyle = 'rgba(92,64,44,0.75)';
+      for (const f of W.footprints) {
+        const x0 = tx(f.x0), y0 = ty(f.z0), w = (f.x1 - f.x0) * k, h = (f.z1 - f.z0) * k;
+        if (x0 > S || y0 > S || x0 + w < 0 || y0 + h < 0) continue;
+        ctx.fillRect(x0, y0, Math.max(1.5, w), Math.max(1.5, h));
+      }
+    }
+    // caminos
     for (const r of W.roads) {
+      const wpx = Math.max(r.type === 2 ? 3 : r.type === 3 ? 2 : 1.6, r.w * k);
       ctx.strokeStyle = r.type === 2 ? '#7a2a1a' : r.type === 3 ? '#555' : '#8a6a3a';
-      ctx.lineWidth = r.type === 2 ? 3 : r.type === 3 ? 2 : 1.6;
-      if (r.type === 1) ctx.setLineDash([5, 3]); else ctx.setLineDash([]);
+      ctx.lineWidth = wpx;
+      ctx.setLineDash(r.type === 1 ? [Math.max(5, wpx * 2), Math.max(3, wpx * 1.2)] : []);
       ctx.beginPath();
-      r.pts.forEach((p, i) => { const x = ((p.x + HALF) / (2 * HALF)) * S, y = ((p.z + HALF) / (2 * HALF)) * S; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      r.pts.forEach((p, i) => { i ? ctx.lineTo(tx(p.x), ty(p.z)) : ctx.moveTo(tx(p.x), ty(p.z)); });
       if (r.closed) ctx.closePath();
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    this.mapBase = c;
-  }
-  drawMap() {
-    const cv = $('map'), ctx = cv.getContext('2d');
-    const S = cv.width = cv.height = Math.min(innerWidth * 0.92, innerHeight * 0.82, 900);
-    const k = S / (2 * HALF);
-    const tx = (x) => (x + HALF) * k, ty = (z) => (z + HALF) * k;
-    ctx.drawImage(this.mapBase, 0, 0, S, S);
-    ctx.font = `600 ${Math.max(11, S / 60)}px Barlow Condensed, sans-serif`;
-    ctx.textAlign = 'center';
-    for (const p of this.world.places) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fs = Math.max(12, Math.min(18, S / 55));
+    // lugares
+    ctx.font = `600 ${fs}px Barlow Condensed, sans-serif`;
+    const col = { home: '#1d4a2a', shop: '#16305e', gas: '#a01818', job: '#6a3a10', town: '#222', poi: '#333' };
+    for (const p of W.places) {
       const x = tx(p.x), y = ty(p.z);
-      ctx.fillStyle = { home: '#1d4a2a', shop: '#16305e', gas: '#a01818', job: '#6a3a10', town: '#222', poi: '#333' }[p.kind] || '#222';
-      ctx.beginPath(); ctx.arc(x, y, p.kind === 'town' ? 6 : 4, 0, 7); ctx.fill();
-      if (p.kind !== 'shop') ctx.fillText(p.name, x, y - 9);
+      if (x < -50 || y < -50 || x > S + 50 || y > S + 50) continue;
+      ctx.fillStyle = col[p.kind] || '#222';
+      ctx.beginPath(); ctx.arc(x, y, p.kind === 'town' ? 6 : 4 + Math.min(3, z * 0.4), 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      const showName = p.kind !== 'shop' || z >= 2.2;
+      if (showName && !(p.kind === 'town' && z >= 4)) this.mapText(ctx, p.name, x, y - 12, col[p.kind] || '#222', p.kind === 'home' || p.kind === 'town');
     }
+    // nombres de calles con zoom
+    if (z >= 3.5) {
+      ctx.font = `italic 600 ${fs * 0.85}px Barlow Condensed, sans-serif`; ctx.fillStyle = '#333';
+      for (const r of W.roads) if (r.type === 3) { const m = r.pts[Math.floor(r.pts.length * 0.3)]; this.mapText(ctx, r.name, tx(m.x), ty(m.z) - 8, '#333'); }
+    }
+    ctx.font = `600 ${fs}px Barlow Condensed, sans-serif`;
     const st = this.state;
-    const mark = (x, z, col, label) => { ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), ty(z), 6, 0, 7); ctx.fill(); ctx.stroke(); if (label) { ctx.fillStyle = '#111'; ctx.fillText(label, tx(x), ty(z) + 18); } };
+    const mark = (x, zz, c, label) => { ctx.fillStyle = c; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), ty(zz), 6, 0, 7); ctx.fill(); ctx.stroke(); if (label) this.mapText(ctx, label, tx(x), ty(zz) + 16, '#111'); };
     st.deliveries.forEach((d) => mark(d.x, d.z, '#d07a10', 'Paquete'));
     st.septic.filter((s) => !s.done).forEach((d) => mark(d.x, d.z, '#5a3a8a', 'Fosa'));
-    // truck
+    const vs = Math.min(2.2, 1 + (z - 1) * 0.15);
+    // camioneta y moto
     const T = this.truck;
-    ctx.save(); ctx.translate(tx(T.pos.x), ty(T.pos.z)); ctx.rotate(-T.yaw);
-    ctx.fillStyle = '#2a4a6a'; ctx.fillRect(-4, -7, 8, 14); ctx.restore();
+    ctx.save(); ctx.translate(tx(T.pos.x), ty(T.pos.z)); ctx.rotate(-T.yaw); ctx.scale(vs, vs);
+    ctx.fillStyle = '#2a4a6a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.fillRect(-4, -7, 8, 14); ctx.strokeRect(-4, -7, 8, 14); ctx.restore();
     const Mo = this.moto;
-    ctx.save(); ctx.translate(tx(Mo.pos.x), ty(Mo.pos.z)); ctx.rotate(-Mo.yaw);
-    ctx.fillStyle = '#8e1f18'; ctx.fillRect(-2.5, -6, 5, 12); ctx.restore();
-    // player
+    ctx.save(); ctx.translate(tx(Mo.pos.x), ty(Mo.pos.z)); ctx.rotate(-Mo.yaw); ctx.scale(vs, vs);
+    ctx.fillStyle = '#8e1f18'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.fillRect(-2.5, -6, 5, 12); ctx.strokeRect(-2.5, -6, 5, 12); ctx.restore();
+    // tú
     const P = this.player;
-    ctx.save(); ctx.translate(tx(P.pos.x), ty(P.pos.z)); ctx.rotate(-P.yaw + Math.PI);
-    ctx.fillStyle = '#e02020'; ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(6, -6); ctx.lineTo(0, -2); ctx.lineTo(-6, -6); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(tx(P.pos.x), ty(P.pos.z)); ctx.rotate(-P.yaw + Math.PI); ctx.scale(vs, vs);
+    ctx.fillStyle = '#e02020'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(6, -6); ctx.lineTo(0, -2); ctx.lineTo(-6, -6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    // escala
+    const meters = [50, 100, 200, 500, 1000].find((m) => m * k > 70) || 1000;
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(10, S - 30, meters * k + 16, 22);
+    ctx.fillStyle = '#222'; ctx.fillRect(18, S - 16, meters * k, 3);
+    ctx.font = `600 13px Barlow Condensed, sans-serif`; ctx.textAlign = 'left';
+    ctx.fillText(meters >= 1000 ? meters / 1000 + ' km' : meters + ' m', 18, S - 23);
+    $('mapZoomLbl').textContent = 'x' + (Math.round(z * 10) / 10);
+  }
+  mapText(ctx, t, x, y, color, force) {
+    // evita que los nombres se encimen: prueba arriba y abajo, y si no cabe lo omite
+    const w = ctx.measureText(t).width + 6, h = 16;
+    const L = this._labels || (this._labels = []);
+    const free = (yy) => !L.some((r) => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - yy) < h);
+    let yy = y;
+    if (!free(yy)) { if (free(y + 26)) yy = y + 26; else if (free(y - 16)) yy = y - 16; else if (!force) return; }
+    L.push({ x, y: yy, w });
+    y = yy;
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(245,240,225,0.92)'; ctx.lineJoin = 'round';
+    ctx.strokeText(t, x, y); ctx.fillStyle = color; ctx.fillText(t, x, y);
   }
 }

@@ -184,6 +184,7 @@ export class Touch {
     if (this.joyEl) this.joyEl.classList.remove('on');
     const I = this.g.input;
     I.fwd = I.back = I.left = I.right = I.lmb = I.rmb = I.key = I.jump = false;
+    if (I.steerAxis !== undefined) I.steerAxis = I.thrAxis = I.brakeAxis = 0;
     if (this.root) this.root.querySelectorAll('.press').forEach((b) => b.classList.remove('press'));
   }
 
@@ -200,6 +201,14 @@ export class Touch {
     }
     const J = this.joy, th = 0.32;
     I.fwd = J.y < -th; I.back = J.y > th; I.left = J.x < -th; I.right = J.x > th;
+    // ejes analógicos con zona muerta y curva suave: poquito de palanca = poquito de giro
+    const curve = (v, dead) => { const a = Math.max(0, (Math.abs(v) - dead) / (1 - dead)); return Math.sign(v) * Math.pow(Math.min(1, a), 1.4); };
+    if (mode === 'foot') { delete I.steerAxis; delete I.thrAxis; delete I.brakeAxis; }
+    else {
+      I.steerAxis = -curve(J.x, 0.12);
+      I.thrAxis = Math.max(0, -curve(J.y, 0.15));
+      I.brakeAxis = Math.max(0, curve(J.y, 0.15));
+    }
     const mag = Math.hypot(J.x, J.y);
     I.run = mode === 'foot' && !this.crouchOn && (this.runOn || mag > 0.97);
     I.crouch = mode === 'foot' && this.crouchOn;

@@ -3,6 +3,7 @@ import { clamp, lerp, smooth, rng, simplex, fbm, Grid2D } from './util.js';
 import { T, signTex } from './textures.js';
 import { Batcher, box, cyl, prism, M } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildSignposts } from './signs.js';
 
 export const HALF = 1200, CELL = 5, N = (HALF * 2) / CELL + 1;
 export const LAKE = { x: 620, z: 760, r: 185 };
@@ -182,6 +183,7 @@ export class World {
     progress(0.8);
     this.buildVegetation();
     this.buildPowerLines();
+    buildSignposts(this);
     this.buildGrass();
     progress(1);
   }

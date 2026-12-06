@@ -117,8 +117,14 @@ table.chk td:last-child{text-align:right;font-family:"Barlow Condensed";font-wei
 .manual ol li{margin-bottom:6px}
 .ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 20px;font-size:15px}
 .ctrl kbd{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.3);color:var(--pink)}
-#map{border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#d8cfae;max-width:96vw}
-.mapWrap{display:grid;gap:10px;justify-items:center}
+#map{touch-action:none;cursor:grab;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#d8cfae;max-width:96vw}
+.mapWrap{display:grid;gap:8px;justify-items:center}
+.mapBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.mapBar button{min-height:40px;padding:6px 14px}#mapIn,#mapOut{font-size:24px;width:44px;padding:0}
+
+.zoomRow{display:flex;gap:6px;align-items:center;justify-content:center}
+#mapZoomLbl{font:600 16px "Barlow Condensed";min-width:34px;text-align:center}
+@media (max-height:500px){.mapWrap{grid-template-columns:auto auto;align-items:center}.mapBar{flex-direction:column;align-items:stretch}}
 .close{position:sticky;top:0;float:right}
 /* controles táctiles */
 #touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;font-family:"Barlow Condensed",sans-serif}
@@ -232,7 +238,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
 </div>
 
 <div id="mapScr" class="screen" hidden>
-  <div class="mapWrap"><canvas id="map" width="800" height="800"></canvas><button id="btnMapClose">Cerrar mapa (M)</button></div>
+  <div class="mapWrap"><canvas id="map" width="800" height="800"></canvas><div class="mapBar"><div class="zoomRow"><button id="mapOut" aria-label="Alejar">−</button><span id="mapZoomLbl">x1</span><button id="mapIn" aria-label="Acercar">+</button></div><button id="mapMe">Dónde estoy</button><button id="mapAll">Todo el valle</button><button id="btnMapClose">Cerrar mapa (M)</button></div></div>
 </div>
 
 <template id="controlsTpl">

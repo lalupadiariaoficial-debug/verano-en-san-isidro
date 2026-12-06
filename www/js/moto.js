@@ -141,6 +141,12 @@ export class Moto {
       thr = input.fwd ? 1 : 0;
       brake = (input.back ? 1 : 0) + (input.jump ? 1 : 0);
       steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      // palanca táctil analógica: cuánto la mueves es cuánto giras / aceleras
+      if (input.steerAxis !== undefined) {
+        steerIn = input.steerAxis;
+        thr = input.thrAxis;
+        brake = input.brakeAxis + (input.jump ? 1 : 0);
+      }
     }
     if (!this.running) thr = 0;
     this.throttle = thr;
@@ -170,8 +176,9 @@ export class Moto {
     }
     // dirección
     const sp = Math.abs(this.v);
-    const smax = 0.55 / (1 + sp * 0.11);
-    this.steer += (steerIn * smax - this.steer) * Math.min(1, dt * 6);
+    // a más velocidad, menos giro: se limita la aceleración lateral (como una moto real)
+    const smax = Math.min(0.5, Math.atan((WB * 9) / Math.max(1, sp * sp)));
+    this.steer += (steerIn * smax - this.steer) * Math.min(1, dt * 4.5);
     const yawRate = (this.v * Math.tan(this.steer)) / WB;
     this.yaw += yawRate * dt;
     this.pos.x += Math.sin(this.yaw) * this.v * dt;
