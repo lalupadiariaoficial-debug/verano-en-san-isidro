@@ -1,23 +1,40 @@
 // Busca versiones nuevas del APK en GitHub Releases (sólo dentro de la app de Android).
-export async function checkUpdate() {
+const $ = (id) => document.getElementById(id);
+
+function info() {
   const A = window.AndroidApp;
-  if (!A) return;
-  const box = document.getElementById('updBox');
-  const cur = Number(A.versionCode());
-  const repo = A.repo();
+  if (!A) return null;
+  try { return { A, cur: Number(A.versionCode()), name: String(A.versionName()), repo: String(A.repo()) }; }
+  catch (e) { return { error: 'La app no pudo leer su versión (' + e.message + ').' }; }
+}
+
+export async function checkUpdate(manual = false, boxId = 'updBox') {
+  const box = $(boxId);
+  const v = info();
+  if (!v) { if (manual) alert('Las actualizaciones automáticas sólo funcionan en la app de Android.'); return; }
   box.hidden = false;
-  box.innerHTML = `<small>Versión ${A.versionName()}</small>`;
+  if (v.error) { box.innerHTML = `<small>${v.error}</small>`; return; }
+  box.innerHTML = `<small>Versión ${v.name} · buscando actualizaciones...</small>`;
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
-    if (!r.ok) return;
+    const r = await fetch(`https://api.github.com/repos/${v.repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) { box.innerHTML = `<small>Versión ${v.name} · no se pudo revisar GitHub (error ${r.status}).</small> <button id="btnRetry">Reintentar</button>`; box.querySelector('#btnRetry').onclick = () => checkUpdate(true, boxId); return; }
     const rel = await r.json();
     const code = Number(String(rel.tag_name || '').replace(/\D/g, ''));
     const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
-    if (!apk || !(code > cur)) { box.innerHTML += ' <small>· al día</small>'; return; }
+    if (!apk || !(code > v.cur)) { box.innerHTML = `<small>Versión ${v.name} · tienes la más reciente.</small>`; return; }
     box.innerHTML = `<b>Hay una versión nueva (${rel.name || rel.tag_name}).</b> <button id="btnUpd" class="primary">Actualizar</button> <small>Tu partida guardada se conserva.</small>`;
-    document.getElementById('btnUpd').onclick = () => {
-      A.downloadUpdate(apk.browser_download_url);
-      box.innerHTML = '<b>Descargando la actualización...</b> <small>Cuando termine, Android te pedirá instalarla.</small>';
+    box.querySelector('#btnUpd').onclick = () => {
+      box.innerHTML = '<b>Descargando la actualización... <span class="pct"></span></b> <small>Cuando termine, Android te pedirá instalarla.</small>';
+      window.onUpdProgress = (p) => { const e = box.querySelector('.pct'); if (e) e.textContent = p >= 0 ? p + '%' : ''; };
+      window.onUpdError = (m) => {
+        box.innerHTML = `<small>No se pudo descargar (${m}).</small> <button id="btnRetry">Reintentar</button>`;
+        box.querySelector('#btnRetry').onclick = () => checkUpdate(true, boxId);
+      };
+      try { v.A.downloadUpdate(apk.browser_download_url); }
+      catch (e) { window.onUpdError(e.message); }
     };
-  } catch (e) { /* sin internet: se juega igual */ }
+  } catch (e) {
+    box.innerHTML = `<small>Versión ${v.name} · sin conexión para buscar actualizaciones.</small> <button id="btnRetry">Reintentar</button>`;
+    box.querySelector('#btnRetry').onclick = () => checkUpdate(true, boxId);
+  }
 }

@@ -16,6 +16,7 @@ async function boot() {
   $('menuBtns').hidden = false;
   $('btnContinue').disabled = !game.hasSave();
   checkUpdate();
+  if (window.AndroidApp) { $('btnUpdPause').hidden = false; $('btnUpdPause').onclick = () => { game.save(); checkUpdate(true, 'updBoxPause'); }; }
   $('btnNew').onclick = () => game.start(false);
   $('btnContinue').onclick = () => game.start(true);
   $('btnResume').onclick = () => { game.resume(); game.lock(); };

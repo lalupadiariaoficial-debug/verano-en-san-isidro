@@ -1,11 +1,7 @@
 package com.verano.sanisidro;
 
 import android.app.Activity;
-import android.app.DownloadManager;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,16 +16,22 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 
 public class MainActivity extends Activity {
     private WebView web;
-    private long downloadId = -1;
     private Uri apkUri;
+    private volatile boolean downloading = false;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Map<String, String> MIME = new HashMap<>();
     static {
@@ -88,10 +90,6 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
-
-        IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(onDownload, f, Context.RECEIVER_EXPORTED);
-        else registerReceiver(onDownload, f);
     }
 
     private void hideBars() {
@@ -138,7 +136,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        unregisterReceiver(onDownload);
         web.destroy();
         super.onDestroy();
     }
@@ -162,42 +159,51 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
-    private final BroadcastReceiver onDownload = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context c, Intent intent) {
-            long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-            if (id != downloadId) return;
-            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            Uri u = dm.getUriForDownloadedFile(id);
-            if (u == null) {
-                Toast.makeText(MainActivity.this, "No se pudo descargar la actualización.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            apkUri = u;
-            install();
-        }
-    };
-
-    private class Bridge {
+    public class Bridge {
         @JavascriptInterface public int versionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public String versionName() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public String repo() { return BuildConfig.GITHUB_REPO; }
 
         @JavascriptInterface
-        public void downloadUpdate(String url) {
-            runOnUiThread(() -> {
-                File f = new File(getExternalFilesDir("updates"), "verano.apk");
-                if (f.exists()) f.delete();
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
-                        .setTitle("Verano en San Isidro")
-                        .setDescription("Descargando actualización")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                        .setMimeType("application/vnd.android.package-archive")
-                        .setDestinationInExternalFilesDir(MainActivity.this, "updates", "verano.apk");
-                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                downloadId = dm.enqueue(r);
-                Toast.makeText(MainActivity.this, "Descargando actualización...", Toast.LENGTH_SHORT).show();
-            });
+        public void downloadUpdate(final String url) {
+            if (downloading) return;
+            downloading = true;
+            new Thread(() -> {
+                File f = ApkProvider.file(MainActivity.this);
+                try {
+                    HttpURLConnection c = null;
+                    String u = url;
+                    for (int i = 0; i < 6; i++) { // GitHub redirige a su servidor de archivos
+                        c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(30000);
+                        int code = c.getResponseCode();
+                        if (code >= 300 && code < 400) { u = new URL(new URL(u), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+                        if (code != 200) throw new IOException("HTTP " + code);
+                        break;
+                    }
+                    long total = c.getContentLengthLong();
+                    try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                        byte[] buf = new byte[65536];
+                        long done = 0; int n, last = -1;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            done += n;
+                            int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                            if (pct != last) { last = pct; js("window.onUpdProgress&&window.onUpdProgress(" + pct + ")"); }
+                        }
+                    }
+                    apkUri = Uri.parse("content://" + getPackageName() + ".apk/update.apk");
+                    runOnUiThread(MainActivity.this::install);
+                } catch (Exception e) {
+                    js("window.onUpdError&&window.onUpdError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+                } finally {
+                    downloading = false;
+                }
+            }).start();
         }
     }
+
+    private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
 }

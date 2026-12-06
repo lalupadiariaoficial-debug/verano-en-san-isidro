@@ -69,7 +69,7 @@ button:disabled{opacity:.4;cursor:default}
 #start h1{font:700 clamp(46px,8vw,96px)/.95 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.01em;text-shadow:0 3px 18px rgba(0,0,0,.5)}
 #start h1 span{display:block;font-size:.42em;font-weight:600;color:#ffcf9a;letter-spacing:.04em}
 #start p.lead{max-width:56ch;font-size:18px;opacity:.9;margin:14px 0 22px}
-#updBox{margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:16px}#updBox small{opacity:.75}
+#updBox,#updBoxPause{margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:16px}#updBox small,#updBoxPause small{opacity:.75}
 #menuBtns{display:flex;gap:10px;flex-wrap:wrap}
 #loading{width:min(420px,80vw)}
 #loadTrack{height:6px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
@@ -214,6 +214,8 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <button id="btnSave">Guardar partida</button>
     <button id="btnQuality">Gráficos: alto</button>
     <button id="btnHelp">Controles</button>
+    <button id="btnUpdPause" hidden>Buscar actualización</button>
+    <div id="updBoxPause" hidden></div>
     <p style="opacity:.7;font-size:14px;margin:4px 0 0">La partida también se guarda al dormir. El guardado vive en este navegador.</p>
   </div>
 </div>
