@@ -7,6 +7,7 @@ import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
 import { Touch } from './touch.js';
+import { NightLights } from './lights.js';
 import { Player } from './player.js';
 import { NPCs, Traffic } from './npc.js';
 import { Audio } from './audio.js';
@@ -135,6 +136,7 @@ export class Game {
       this.scene.add(p);
       return p;
     });
+    this.nightFx = new NightLights(this.world, this.scene, matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'));
   }
 
   setupViewModels() {
@@ -1207,6 +1209,9 @@ export class Game {
     // vehicle
     const res = T.update(dt, this.input, this.driving, this);
     if (this.customer) this.customer.update(dt);
+    // el resplandor de los faros se ve desde afuera; desde el asiento estorbaría la vista
+    if (this.riding) Mo.glow.visible = false;
+    if (this.driving && T.glows) T.glows.forEach((g) => (g.visible = false));
     // pumping
     if (this.pumping) {
       const pj = this.pumping;
@@ -1423,6 +1428,7 @@ export class Game {
     const lamps = this.night || h > 19.2 || h < 6.8;
     M.lampOn.emissiveIntensity = lamps ? 5 : 0;
     this.roomLights.forEach((l) => (l.intensity = lamps ? 6 : 1.2));
+    if (this.nightFx) this.nightFx.update(dt || 0.016, lamps ? Math.max(0.35, 1 - dayF) : 0, this.camera.getWorldPosition(this.tmpV2 || (this.tmpV2 = new THREE.Vector3())));
     // env map refresh
     this._envT = (this._envT ?? 99) + (dt || 0.016);
     if (this._envT > (this.touch && this.touch.enabled ? 30 : 8) || this._lastE === undefined || Math.abs(this._lastE - e) > 0.08) {

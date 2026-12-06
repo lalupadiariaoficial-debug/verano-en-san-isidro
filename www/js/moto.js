@@ -1,3 +1,4 @@
+import { beamMesh, glowSprite, NIGHT } from './lights.js';
 import * as THREE from 'three';
 import { box, cyl, M } from './batch.js';
 import { clamp } from './util.js';
@@ -74,6 +75,13 @@ export class Moto {
     this.spot.position.set(0, 0.98, 0.1);
     this.spot.target.position.set(0, 0.2, 12);
     this.fork.add(this.spot, this.spot.target);
+    this.beam = beamMesh(13, 2.6, '#fff0cc', 1.1);
+    this.beam.position.set(0, 0.98, 0.07);
+    this.beam.rotation.x = 0.07;
+    this.fork.add(this.beam);
+    this.glow = glowSprite('#fff2d0', 0.7);
+    this.glow.position.set(0, 0.98, 0.1);
+    this.fork.add(this.glow);
     // rueda trasera y basculante
     this.wheelR = wheel(B, -0.66);
     for (const s of [-1, 1]) mk(B, box(0.03, 0.05, 0.62), M.metalDark, s * 0.08, R + 0.03, -0.36);
@@ -106,6 +114,9 @@ export class Moto {
     for (const s of [-1, 1]) mk(B, box(0.02, 0.06, 0.32), M.iron, s * 0.15, 0.93, -0.72);
     this.tailMat = new THREE.MeshStandardMaterial({ color: '#7a0e0a', emissive: '#ff2010', emissiveIntensity: 0, roughness: 0.3 });
     mk(B, box(0.1, 0.05, 0.03), this.tailMat, 0, 0.84, -1.04);
+    this.tailGlow = glowSprite('#ff2a14', 0.4);
+    this.tailGlow.position.set(0, 0.84, -1.07);
+    B.add(this.tailGlow);
     // pata lateral
     this.stand = mk(B, cyl(0.012, 0.012, 0.32, 6), M.metalDark, -0.12, 0.17, -0.05, 0, 0, -0.5);
     // zona interactiva
@@ -215,6 +226,11 @@ export class Moto {
     this.headMat.emissiveIntensity = lit ? 3 : 0;
     this.spot.intensity = lit ? 110 : 0;
     this.tailMat.emissiveIntensity = riding && (lit || brake) ? 2 : 0;
+    const dk = NIGHT.u.value, tail = riding && (lit || brake);
+    this.beam.material.uniforms.uOn.value = lit ? 1 : 0;
+    this.beam.visible = lit && dk > 0.02;
+    this.glow.visible = lit; this.glow.material.opacity = lit ? 0.35 + 0.65 * dk : 0;
+    this.tailGlow.visible = tail; this.tailGlow.material.opacity = tail ? (brake ? 0.5 : 0.25) + 0.5 * dk : 0;
     return { speed: sp * 3.6 };
   }
 

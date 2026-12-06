@@ -81,6 +81,11 @@ export function initMaterials() {
   M.mattress = std({ color: '#d8d0c0', roughness: 1 });
   M.cardboard = std({ color: '#ffffff', roughness: 0.95, map: T.cardboard.map });
   M.tank = std({ color: '#151515', roughness: 0.7 });
+  // ventanas que se encienden de noche (tiendas y algunas casas)
+  M.glassShop = new THREE.MeshPhysicalMaterial({ color: '#1b2630', roughness: 0.05, metalness: 0.1, envMapIntensity: 1.5, emissive: '#ffcf86', emissiveIntensity: 0 });
+  M.glassHome = new THREE.MeshPhysicalMaterial({ color: '#1b2630', roughness: 0.05, metalness: 0.1, envMapIntensity: 1.5, emissive: '#ffb25e', emissiveIntensity: 0 });
+  // resplandor cálido que sale por la puerta de las tiendas
+  M.doorGlow = new THREE.MeshBasicMaterial({ color: '#ffc77a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   M.lampOn = std({ color: '#fff3d0', emissive: '#ffd890', emissiveIntensity: 0, roughness: 0.4 });
   M.fins = std({ color: '#ffffff', roughness: 0.6, metalness: 0.6, ...tx('fins') });
   M.grille = std({ color: '#ffffff', roughness: 0.5, metalness: 0.6, map: T.grille });

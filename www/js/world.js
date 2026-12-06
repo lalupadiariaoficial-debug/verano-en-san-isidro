@@ -46,6 +46,7 @@ export class World {
     this.treeExtra = [];
     this.fields = [];
     this.lamps = [];
+    this.pools = [];
     this.lights = [];
     this.group = new THREE.Group();
     scene.add(this.group);
@@ -438,8 +439,12 @@ export class World {
     this.npcStatic.push({ x: p.x, y: p.y, z: p.z, yaw: lyaw + (this._ry || 0), role, name });
   }
   sign(lx, ly, lz, w, h, text, bg, fg, ry = 0) {
-    const mat = new THREE.MeshStandardMaterial({ map: signTex(text, bg, fg), roughness: 0.7 });
-    this.B.put(box(w, h, 0.06), mat, lx, ly, lz, 0, ry, 0);
+    const tex = signTex(text, bg, fg);
+    // de noche el letrero se ilumina (emissiveMap = el mismo letrero)
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0 });
+    (this.signMats || (this.signMats = [])).push(mat);
+    // caja con UV normales: el letrero completo en la cara de enfrente
+    this.B.put(new THREE.BoxGeometry(w, h, 0.06), mat, lx, ly, lz, 0, ry, 0);
   }
   setBase(x, y, z, k) {
     this._ry = (k * Math.PI) / 2;
@@ -456,12 +461,12 @@ export class World {
     const B = this.B, s = Math.sign(face === 'z' ? lz : lx) || 1;
     if (face === 'z') {
       B.put(box(w + 0.16, h + 0.16, 0.06), M.white, lx, ly, lz + s * 0.02);
-      B.put(box(w, h, 0.04), M.glass, lx, ly, lz + s * 0.045);
+      B.put(box(w, h, 0.04), this._winMat || M.glass, lx, ly, lz + s * 0.045);
       for (let i = 1; i < 5; i++) B.put(box(0.025, h, 0.025), M.iron, lx - w / 2 + (w * i) / 5, ly, lz + s * 0.09);
       B.put(box(w + 0.3, 0.06, 0.16), M.concrete, lx, ly - h / 2 - 0.08, lz + s * 0.07);
     } else {
       B.put(box(0.06, h + 0.16, w + 0.16), M.white, lx + s * 0.02, ly, lz);
-      B.put(box(0.04, h, w), M.glass, lx + s * 0.045, ly, lz);
+      B.put(box(0.04, h, w), this._winMat || M.glass, lx + s * 0.045, ly, lz);
       for (let i = 1; i < 5; i++) B.put(box(0.025, h, 0.025), M.iron, lx + s * 0.09, ly, lz - w / 2 + (w * i) / 5);
       B.put(box(0.16, 0.06, w + 0.3), M.concrete, lx + s * 0.07, ly - h / 2 - 0.08, lz);
     }
@@ -475,6 +480,9 @@ export class World {
     this.setBase(x, y, z, k);
     const B = this.B;
     const fy = 0.25;
+    // tiendas: ventanas encendidas de noche; casas: algunas sí, otras no (sin tocar el azar del mapa)
+    const hsh = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+    this._winMat = o.sign ? M.glassShop : hsh < 0.4 ? M.glassHome : null;
     const mat = o.adobe ? M.adobe : M.stucco(o.color || '#e3d7bf');
     B.put(box(w + 0.4, 1.2, d + 0.4, 2), M.concrete, 0, fy - 0.6, 0);
     if (!o.enter) {
@@ -539,6 +547,14 @@ export class World {
       if (this.R() < 0.35) {
         for (let i = 0; i < 4; i++) B.put(cyl(0.012, 0.012, 1.2, 4), M.ironRust, (i % 2 ? 1 : -1) * (w / 2 - 0.1), top + 0.8, (i < 2 ? 1 : -1) * (d / 2 - 0.1));
       }
+    }
+    this._winMat = null;
+    if (o.sign && o.enter) {
+      // luz que sale por la puerta y charco de luz en la banqueta
+      const op = o.open || { x: 0, w: 1.1, h: 2.15 };
+      B.put(new THREE.PlaneGeometry(op.w - 0.1, op.h - 0.1), M.doorGlow, op.x, fy + op.h / 2, d / 2 - 0.35);
+      const gp = B.pt(op.x, fy, d / 2 + 2.2);
+      this.pools.push({ x: gp.x, z: gp.z, r: Math.max(3.5, op.w * 1.3), maxY: gp.y + 0.6, k: 0.8 });
     }
     if (o.sign) {
       const s = o.sign;

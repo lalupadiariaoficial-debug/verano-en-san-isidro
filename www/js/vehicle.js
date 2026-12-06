@@ -1,3 +1,4 @@
+import { beamMesh, glowSprite, NIGHT } from './lights.js';
 import * as THREE from 'three';
 import { box, cyl, M } from './batch.js';
 import { labelTex } from './textures.js';
@@ -184,6 +185,23 @@ export class Truck {
     this.extraLight.target.position.set(0, 0, 20);
     B.add(this.extraLight); B.add(this.extraLight.target);
     this.root.traverse((o) => { if (o.isMesh && o.material !== M.hit) o.userData.truckBody = true; });
+    // haz de luz visible y resplandor de los faros (solo se nota de noche)
+    this.beams = []; this.glows = [];
+    for (const s of [-1, 1]) {
+      const bm = beamMesh(16, 3.2, '#fff0cc', 1);
+      bm.position.set(s * 0.68, 1.2, 2.46);
+      bm.rotation.x = 0.06;
+      B.add(bm); this.beams.push(bm);
+      const gl = glowSprite('#fff2d0', 0.9);
+      gl.position.set(s * 0.68, 1.2, 2.5);
+      B.add(gl); this.glows.push(gl);
+    }
+    this.tailGlows = [];
+    for (const s of [-1, 1]) {
+      const tg = glowSprite('#ff2a14', 0.45);
+      tg.position.set(s * 0.8, 1.2, -2.58);
+      B.add(tg); this.tailGlows.push(tg);
+    }
   }
 
   placeAt(x, z, yaw) {
@@ -438,6 +456,12 @@ export class Truck {
     const lightsOn = this.lights && batOk;
     this.headMat.emissiveIntensity = lightsOn ? 3 : 0;
     this.spots.forEach((s) => (s.intensity = lightsOn ? 160 : 0));
+    if (this.beams) {
+      const dk = NIGHT.u.value;
+      this.beams.forEach((b) => { b.material.uniforms.uOn.value = lightsOn ? 1 : 0; b.visible = lightsOn && dk > 0.02; });
+      this.glows.forEach((g) => { g.material.opacity = lightsOn ? 0.35 + 0.65 * dk : 0; g.visible = lightsOn; });
+      this.tailGlows.forEach((g) => { g.material.opacity = lightsOn ? 0.25 + 0.6 * dk : 0; g.visible = lightsOn; });
+    }
     if (this.extraLight) this.extraLight.intensity = lightsOn && this.host.ok('faros') ? 200 : 0;
     // loose parts fall off when moving
     if (Math.abs(vf) > 4) {
