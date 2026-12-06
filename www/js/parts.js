@@ -310,14 +310,20 @@ export const DEFS = {
     build: () => { const g = grp(mesh(box(0.12, 0.08, 6.0), M.yellow, 0.8, 0, 0), mesh(box(0.12, 0.08, 6.0), M.yellow, -0.8, 0, 0)); for (const s of [-1, 1]) for (const t of [-2.6, 2.6]) g.add(mesh(cyl(0.14, 0.14, 0.18, 14), M.rubber, s * 0.8, 0.12, t)); return g; },
   },
   b_puerta: {
-    name: 'Puerta del autobús (2 hojas)', kind: 'b_puerta', bus: true, price: 3400, size: [0.1, 2.0, 1.1],
-    bolts: [b(-0.06, 0.9, 0.52, NX), b(-0.06, -0.9, 0.52, NX), b(-0.06, 0.9, -0.52, NX), b(-0.06, -0.9, -0.52, NX)],
+    name: 'Puerta del autobús (abre hacia afuera)', kind: 'b_puerta', bus: true, price: 3400, size: [0.12, 2.6, 1.12],
+    bolts: [b(-0.07, 1.1, -0.5, NX), b(-0.07, 0.4, -0.5, NX), b(-0.07, -0.4, -0.5, NX), b(-0.07, -1.1, -0.5, NX)],
     build: () => {
-      const leaf = (z) => grp(mesh(box(0.04, 1.96, 0.5), M.glassClear, 0, 0, 0), mesh(box(0.05, 1.96, 0.04), M.metalDark, 0, 0, 0.23), mesh(box(0.05, 1.96, 0.04), M.metalDark, 0, 0, -0.23), mesh(box(0.05, 0.05, 0.5), M.metalDark, 0, 0.96, 0), mesh(box(0.05, 0.05, 0.5), M.metalDark, 0, -0.96, 0), mesh(box(0.05, 0.6, 0.5), M.metalDark, 0, -0.66, 0));
-      const l1 = leaf(0), l2 = leaf(0);
-      l1.position.z = -0.26; l2.position.z = 0.26;
-      const g = grp(mesh(box(0.06, 0.06, 1.1), M.metalDark, -0.03, 1.0, 0), mesh(box(0.06, 0.06, 1.1), M.metalDark, -0.03, -1.0, 0), l1, l2);
-      g.userData.leaves = [l1, l2];
+      // una hoja con vidrio grande arriba y lámina abajo; gira sobre la bisagra de atrás (z -0.53)
+      const leaf = grp(
+        mesh(box(0.04, 1.62, 0.92), M.glassClear, 0, 0.36, 0),
+        mesh(box(0.05, 0.75, 0.98), M.metalDark, 0, -0.86, 0),
+        mesh(box(0.05, 2.56, 0.06), M.blackPlastic, 0, 0, 0.5), mesh(box(0.05, 2.56, 0.06), M.blackPlastic, 0, 0, -0.5),
+        mesh(box(0.05, 0.06, 1.0), M.blackPlastic, 0, 1.25, 0), mesh(box(0.05, 0.06, 1.0), M.blackPlastic, 0, -0.47, 0),
+        mesh(box(0.04, 0.04, 0.3), M.chrome, -0.04, -0.2, 0.3));
+      leaf.position.z = 0.53;
+      const pivot = grp(leaf); pivot.position.z = -0.53;
+      const g = grp(mesh(box(0.08, 2.6, 0.08), M.metalDark, -0.02, 0, -0.56), mesh(box(0.1, 0.06, 0.16), M.chrome, -0.06, 0.9, -0.5), mesh(box(0.1, 0.06, 0.16), M.chrome, -0.06, -0.9, -0.5), pivot);
+      g.userData.leaf = pivot;
       return g;
     },
   },
@@ -386,8 +392,7 @@ export const BUS_SLOTS = [
   { id: 'b_filtro_diesel', kind: 'b_filtro_diesel', pos: [0.48, 1.08, -4.68], bay: true },
   { id: 'filtro_aceite', kind: 'filtro_aceite', pos: [-0.68, 0.72, -4.6], bay: true },
   { id: 'b_clima', kind: 'b_clima', pos: [0, 1.76, -4.62], bay: true },
-  { id: 'puerta1', kind: 'b_puerta', pos: [-1.25, 1.85, 4.05], door: 0 },
-  { id: 'puerta2', kind: 'b_puerta', pos: [-1.25, 1.85, 0], door: 1 },
+  { id: 'puerta1', kind: 'b_puerta', pos: [-1.27, 1.66, 4.05], door: 0 },
   { id: 'wFL', kind: 'b_llanta', pos: [1.08, 0.5, 3.0], rot: [0, 0, 0], wheel: 0 },
   { id: 'wFR', kind: 'b_llanta', pos: [-1.08, 0.5, 3.0], rot: [0, Math.PI, 0], wheel: 1 },
   { id: 'wRL', kind: 'b_llanta', pos: [1.08, 0.5, -2.6], rot: [0, 0, 0], wheel: 2 },

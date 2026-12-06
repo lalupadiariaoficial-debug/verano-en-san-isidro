@@ -20,16 +20,15 @@ export const BUS_SEATS = [];
 {
   const rows = [3.0, 2.24, 1.48, 0.72, -0.04, -0.8, -1.56, -2.32, -3.08];
   for (const z of rows) for (const x of [0.55, 0.98]) BUS_SEATS.push({ x, z });
-  for (const z of rows) { if (Math.abs(z) < 0.5) continue; for (const x of [-0.55, -0.98]) BUS_SEATS.push({ x, z }); }
+  for (const z of rows) for (const x of [-0.55, -0.98]) BUS_SEATS.push({ x, z });
 }
 // zonas donde se puede caminar adentro (posición del centro de la persona)
 const WALK = [
   { x0: -0.3, x1: 0.3, z0: -3.15, z1: 3.62 },
   { x0: -1.02, x1: 0.36, z0: 3.58, z1: 4.5 },
-  { x0: -1.02, x1: 0.3, z0: -0.42, z1: 0.42 },
 ];
-// puertas (del lado derecho, x negativa): z del centro y el hueco
-export const BUS_DOORS = [{ z: 4.05, z0: 3.62, z1: 4.48 }, { z: 0, z0: -0.4, z1: 0.4 }];
+// una sola puerta adelante (del lado derecho, x negativa): z del centro y el hueco
+export const BUS_DOORS = [{ z: 4.05, z0: 3.62, z1: 4.48 }];
 
 function hitbox(parent, x, y, z, w, h, d, key, label, data) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.hit);
@@ -97,7 +96,8 @@ export class Bus {
     const amber = new THREE.MeshStandardMaterial({ color: '#ff9a1a', emissive: '#ff7a00', emissiveIntensity: 0.35, roughness: 0.3 });
     const visor = new THREE.MeshPhysicalMaterial({ color: '#1f8a86', roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false });
     const arches = [[2.42, 3.58], [-3.18, -2.02]];
-    const doors = [[3.5, 4.6], [-0.55, 0.55]];
+    const doors = [[3.5, 4.6]];
+    const WIN0 = 1.3, WIN1 = 2.95, TOP = 3.3; // ventanas y techo (más alto, tipo autocar)
     // segmentos a lo largo de z que esquivan huecos
     const segs = (z0, z1, holes) => {
       const out = []; let a = z0;
@@ -121,6 +121,13 @@ export class Bus {
         B.put(box(0.012, (t0 + t1) / 2, L * 1.06), mat, x, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(-dy, dz), 0, 0);
       }
     };
+    // tira de cajas siguiendo un perfil [z, y] (para el frente y el techo redondeados)
+    const profile = (w, pts, mat, th = 0.06) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [z0, y0] = pts[i], [z1, y1] = pts[i + 1], dz = z1 - z0, dy = y1 - y0, L = Math.hypot(dz, dy);
+        B.put(box(w, th, L + 0.02), mat, 0, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(-dy, dz), 0, 0);
+      }
+    };
     // curva en "S": empieza baja, sube y se acuesta (smoothstep) hasta zm, luego sigue derecha hasta z1
     const curve = (z0, zm, z1, y0, y1, th0, th1, n = 16) => {
       const out = [];
@@ -132,80 +139,95 @@ export class Bus {
       const x = s * 1.27, dh = s < 0 ? doors : [];
       // costado bajo (cajuelas) color de la carrocería, con su moldura negra abajo
       for (const [a, b] of segs(-5.0, 5.0, [...arches, ...dh])) {
-        B.put(box(0.05, 0.82, b - a), P, x, 0.76, (a + b) / 2);
+        B.put(box(0.05, WIN0 - 0.33, b - a), P, x, (WIN0 + 0.33) / 2, (a + b) / 2);
         B.put(box(0.06, 0.06, b - a), M.blackPlastic, x, 0.36, (a + b) / 2);
       }
       for (const [a, b] of arches) {
-        B.put(box(0.05, 0.12, b - a), P, x, 1.11, (a + b) / 2);
+        B.put(box(0.05, WIN0 - 1.05, b - a), P, x, (WIN0 + 1.05) / 2, (a + b) / 2);
         B.put(box(0.07, 0.05, b - a + 0.08), M.blackPlastic, x, 1.04, (a + b) / 2);
       }
       // líneas de las puertas de las cajuelas (entre ejes)
-      for (const z of [1.8, 0.95, -0.95, -1.8]) if (!dh.some(([a, b]) => z > a - 0.1 && z < b + 0.1)) B.put(box(0.06, 0.62, 0.02), M.metalDark, x + s * 0.003, 0.72, z);
-      // banda negra de ventanas: vidrio oscuro corrido con postes delgados
-      for (const [a, b] of segs(-5.0, 5.0, dh)) {
-        B.put(box(0.03, 0.05, b - a), gloss, x, 1.19, (a + b) / 2);
-        B.put(box(0.03, 1.32, b - a), tint, x, 1.87, (a + b) / 2);
-        B.put(box(0.03, 0.05, b - a), gloss, x, 2.55, (a + b) / 2);
+      for (const z of [1.8, 0.95, 0.1, -0.75, -1.6]) B.put(box(0.06, 0.66, 0.02), M.metalDark, x + s * 0.003, 0.7, z);
+      // ventanas grandes: banda de vidrio oscuro con postes negros delgados
+      const winEnd = 4.85;
+      for (const [a, b] of segs(-4.95, winEnd, dh)) {
+        B.put(box(0.03, 0.05, b - a), gloss, x, WIN0, (a + b) / 2);
+        B.put(box(0.03, WIN1 - WIN0, b - a), tint, x, (WIN0 + WIN1) / 2, (a + b) / 2);
+        B.put(box(0.03, 0.05, b - a), gloss, x, WIN1, (a + b) / 2);
       }
-      for (let z = -4.6; z <= 3.4; z += 1.6) if (!dh.some(([a, b]) => z > a - 0.05 && z < b + 0.05)) B.put(box(0.05, 1.32, 0.06), gloss, x, 1.87, z);
-      B.put(box(0.05, 0.42, 10.0), P, x, 2.78, 0);
-      // poste rojo detrás de la puerta delantera, del vidrio al techo
-      B.put(box(0.02, 1.8, 0.2), red, x + s * 0.03, 2.08, 3.38);
+      for (const z of s < 0 ? [2.2, 0.45, -1.3, -3.05] : [3.55, 2.2, 0.45, -1.3, -3.05]) B.put(box(0.05, WIN1 - WIN0, 0.07), gloss, x, (WIN0 + WIN1) / 2, z);
+      // la última ventana termina en diagonal hacia atrás
+      B.put(box(0.06, 0.8, 0.4), P, x, WIN1 - 0.26, -4.56, 0.62, 0, 0);
+      B.put(box(0.06, WIN1 - WIN0, 0.4), P, x, (WIN0 + WIN1) / 2, -4.8);
+      // franja de arriba de las ventanas
+      B.put(box(0.05, TOP - WIN1, 9.75), P, x, (TOP + WIN1) / 2, 0.12 - 0.12);
+      // poste rojo detrás de la puerta (o del chofer), del vidrio al techo
+      B.put(box(0.02, TOP - WIN0 - 0.1, 0.2), red, x + s * 0.03, (TOP + WIN0) / 2, 3.38);
       // franjas rojas en curva: una gruesa que sube hacia atrás y una delgada debajo
-      swoosh(x + s * 0.035, curve(2.35, -2.6, -5.0, 0.4, 1.1, 0.04, 0.24, 22), red, dh);
-      swoosh(x + s * 0.035, curve(0.9, -3.6, -5.0, 0.36, 0.8, 0.025, 0.08, 16), red, dh);
+      swoosh(x + s * 0.035, curve(2.35, -2.6, -5.0, 0.4, 1.18, 0.04, 0.26, 22), red, dh);
+      swoosh(x + s * 0.035, curve(0.9, -3.6, -5.0, 0.36, 0.86, 0.025, 0.08, 16), red, dh);
       // letrero lateral en letra cursiva
       const lt = new THREE.MeshStandardMaterial({ map: labelTex('Turismo San Isidro', '#ede7d8', '#7a1a14'), roughness: 0.5 });
-      B.put(new THREE.BoxGeometry(1.5, 0.22, 0.02), lt, x + s * 0.03, 0.62, -1.4, 0, s * Math.PI / 2, 0);
+      B.put(new THREE.BoxGeometry(1.5, 0.22, 0.02), lt, x + s * 0.03, 0.62, -1.15, 0, s * Math.PI / 2, 0);
+      // orilla del techo redondeada a lo largo
+      B.put(box(0.26, 0.06, 9.4), P, s * 1.18, TOP + 0.04, -0.3, 0, 0, -s * 0.55);
     }
-    // marcos de las puertas
-    for (const [a, b] of doors) { B.put(box(0.08, 2.15, 0.06), gloss, -1.27, 1.9, a); B.put(box(0.08, 2.15, 0.06), gloss, -1.27, 1.9, b); }
-    // techo con tapa del clima larga y baja, y luces ámbar arriba del frente
-    B.put(box(2.6, 0.1, 10.04), P, 0, 3.0, 0);
-    B.put(box(1.9, 0.18, 3.4), P, 0, 3.12, -0.9);
-    B.put(box(1.6, 0.02, 3.0), M.fins, 0, 3.22, -0.9);
-    B.put(box(0.7, 0.08, 0.7), P, 0, 3.08, 2.6);
-    for (let i = -2; i <= 2; i++) B.put(box(0.12, 0.05, 0.06), amber, i * 0.22, 3.04, 4.94);
-    for (const s of [-1, 1]) B.put(box(0.06, 0.05, 0.12), amber, s * 1.26, 2.95, 4.9);
-    // frente: parte baja color carrocería, vidrio grande con marco negro, visera verdosa
-    B.put(box(2.56, 0.78, 0.05), P, 0, 0.72, 4.98);
-    B.put(box(2.6, 0.22, 0.16), P, 0, 0.42, 5.04);
-    B.put(box(2.6, 0.05, 0.17), M.blackPlastic, 0, 0.3, 5.04);
-    B.put(box(2.56, 0.12, 0.06), gloss, 0, 1.12, 4.99);
-    B.put(box(2.5, 1.56, 0.03), M.glassClear, 0, 1.94, 4.97, -0.04, 0, 0);
-    B.put(box(2.44, 0.22, 0.02), visor, 0, 2.58, 4.94, -0.04, 0, 0);
-    for (const s of [-1, 1]) B.put(box(0.09, 1.62, 0.08), gloss, s * 1.25, 1.92, 4.97);
-    B.put(box(2.56, 0.1, 0.06), gloss, 0, 2.7, 4.99);
-    B.put(box(2.56, 0.26, 0.05), P, 0, 2.86, 4.98);
-    // esquinas del frente achaflanadas (se ve más redondo)
-    for (const s of [-1, 1]) {
-      B.put(box(0.2, 0.84, 0.05), P, s * 1.245, 0.73, 4.975, 0, s * 0.75, 0);
-      B.put(box(0.2, 1.6, 0.05), gloss, s * 1.245, 1.93, 4.975, 0, s * 0.75, 0);
-      B.put(box(0.2, 0.26, 0.05), P, s * 1.245, 2.86, 4.975, 0, s * 0.75, 0);
+    // marco de la puerta (va hasta arriba, con su escalón)
+    for (const [a, b] of doors) {
+      B.put(box(0.08, WIN1 - 0.33, 0.06), gloss, -1.27, (WIN1 + 0.33) / 2, a); B.put(box(0.08, WIN1 - 0.33, 0.06), gloss, -1.27, (WIN1 + 0.33) / 2, b);
+      B.put(box(0.08, 0.06, b - a), gloss, -1.27, WIN1, (a + b) / 2);
+      B.put(box(0.4, 0.04, b - a - 0.1), M.metalDark, -1.06, 0.52, (a + b) / 2);
     }
-    // limpiadores
-    for (const s of [-1, 1]) B.put(box(0.03, 0.9, 0.02), M.blackPlastic, s * 0.42, 1.55, 5.0, 0, 0, s * 0.35);
-    // faros: carcasa negra con tres focos redondos, y franja roja en las esquinas del frente
+    // techo con tapa del clima larga y baja, y luces ámbar en la orilla del frente
+    B.put(box(2.3, 0.1, 9.4), P, 0, TOP + 0.06, -0.3);
+    B.put(box(1.8, 0.16, 3.2), P, 0, TOP + 0.18, -1.2);
+    B.put(box(1.5, 0.02, 2.8), M.fins, 0, TOP + 0.27, -1.2);
+    // frente redondeado: el vidrio grande se inclina hacia atrás y el copete se curva hasta el techo
+    const FZ = 5.0, TZ = 4.8; // abajo y arriba del parabrisas
+    profile(2.56, [[TZ, WIN1], [TZ - 0.1, WIN1 + 0.2], [TZ - 0.24, TOP + 0.04], [4.4, TOP + 0.1]], P, 0.07);
+    for (let i = -2; i <= 2; i++) B.put(box(0.12, 0.05, 0.08), amber, i * 0.22, TOP + 0.03, TZ - 0.21, -0.6, 0, 0);
     for (const s of [-1, 1]) {
-      B.put(box(0.62, 0.22, 0.05), gloss, s * 0.82, 0.78, 5.01);
-      B.put(box(0.36, 0.05, 0.02), red, s * 0.84, 1.02, 5.01, 0, 0, s * 0.18);
-      B.put(cyl(0.035, 0.035, 0.03, 10), amber, s * 0.32, 0.6, 5.03, Math.PI / 2, 0, 0);
+      // costados del copete
+      B.put(box(0.05, TOP - WIN1, 0.42), P, s * 1.27, (TOP + WIN1) / 2, TZ - 0.15);
+      B.put(box(0.05, 0.4, 0.2), P, s * 1.27, WIN1 - 0.05, TZ + 0.05);
+      B.put(box(0.06, 0.05, 0.12), amber, s * 1.28, WIN1 + 0.12, TZ - 0.1);
     }
-    // espejos tipo "orejas de conejo": salen de arriba y cuelgan enfrente del vidrio
+    const rake = Math.atan2(FZ - TZ, WIN1 - 1.25);
+    B.put(box(2.56, 0.9, 0.05), P, 0, 0.75, FZ - 0.02);
+    B.put(box(2.6, 0.24, 0.18), P, 0, 0.42, FZ + 0.05);
+    B.put(box(2.6, 0.05, 0.19), M.blackPlastic, 0, 0.3, FZ + 0.05);
+    B.put(box(2.56, 0.1, 0.07), gloss, 0, 1.25, FZ);
+    B.put(box(2.48, WIN1 - 1.25, 0.03), M.glassClear, 0, (WIN1 + 1.25) / 2, (FZ + TZ) / 2 - 0.01, -rake, 0, 0);
+    B.put(box(2.4, 0.18, 0.02), visor, 0, WIN1 - 0.36, TZ + 0.02, -rake, 0, 0);
     for (const s of [-1, 1]) {
-      B.put(box(0.05, 0.05, 0.42), M.blackPlastic, s * 1.33, 2.68, 5.12, -0.25, s * 0.25, 0);
-      B.put(box(0.05, 0.3, 0.05), M.blackPlastic, s * 1.42, 2.52, 5.3);
-      B.put(box(0.16, 0.34, 0.08), M.blackPlastic, s * 1.42, 2.22, 5.32);
-      B.put(box(0.13, 0.3, 0.01), M.chrome, s * 1.42, 2.22, 5.275);
+      B.put(box(0.1, WIN1 - 1.2, 0.08), gloss, s * 1.25, (WIN1 + 1.2) / 2, (FZ + TZ) / 2, -rake, 0, 0);
+      // esquinas achaflanadas
+      B.put(box(0.2, 0.95, 0.05), P, s * 1.245, 0.75, FZ - 0.025, 0, s * 0.75, 0);
+      B.put(box(0.16, WIN1 - 1.25, 0.05), gloss, s * 1.245, (WIN1 + 1.25) / 2, (FZ + TZ) / 2 - 0.02, -rake, s * 0.75, 0);
+      // limpiadores
+      B.put(box(0.03, 0.95, 0.02), M.blackPlastic, s * 0.1 - 0.3, 1.36, FZ + 0.02, 0, 0, 1.42);
+      // faros: carcasa negra con tres focos redondos, franja roja y cuartos ámbar
+      B.put(box(0.62, 0.22, 0.05), gloss, s * 0.82, 0.78, FZ + 0.01);
+      B.put(box(0.36, 0.05, 0.02), red, s * 0.84, 1.04, FZ + 0.01, 0, 0, s * 0.18);
+      B.put(cyl(0.035, 0.035, 0.03, 10), amber, s * 0.32, 0.6, FZ + 0.03, Math.PI / 2, 0, 0);
+    }
+    // espejos tipo "orejas de conejo": salen de arriba del frente y cuelgan enfrente del vidrio
+    for (const s of [-1, 1]) {
+      B.put(box(0.05, 0.05, 0.5), M.blackPlastic, s * 1.36, TOP - 0.12, TZ + 0.2, 0.3, s * 0.3, 0);
+      B.put(box(0.05, 0.42, 0.05), M.blackPlastic, s * 1.47, TOP - 0.38, TZ + 0.42);
+      B.put(box(0.17, 0.36, 0.08), M.blackPlastic, s * 1.47, TOP - 0.74, TZ + 0.44);
+      B.put(box(0.14, 0.32, 0.01), M.chrome, s * 1.47, TOP - 0.74, TZ + 0.395);
     }
     const plateF = new THREE.MeshStandardMaterial({ map: labelTex('SI-0471-B', '#f0f0e8', '#1a2a6a'), roughness: 0.5 });
-    B.put(box(0.34, 0.16, 0.01), plateF, -0.6, 0.45, 5.125);
+    B.put(box(0.34, 0.16, 0.01), plateF, -0.6, 0.45, FZ + 0.145);
     // atrás (la tapa del motor va aparte)
     for (const s of [-1, 1]) B.put(box(0.12, 1.65, 0.05), P, s * 1.21, 1.18, -4.98);
     B.put(box(2.56, 0.1, 0.05), P, 0, 0.4, -4.98);
     B.put(box(2.56, 0.08, 0.05), P, 0, 1.99, -4.98);
-    B.put(box(2.2, 0.6, 0.03), tint, 0, 2.33, -4.98);
-    B.put(box(2.56, 0.32, 0.05), P, 0, 2.79, -4.98);
+    B.put(box(2.2, 0.8, 0.03), tint, 0, 2.45, -4.98);
+    for (const s of [-1, 1]) B.put(box(0.18, 0.8, 0.05), P, s * 1.19, 2.45, -4.98);
+    B.put(box(2.56, TOP - 2.85, 0.05), P, 0, (TOP + 2.85) / 2, -4.98);
+    profile(2.3, [[-4.98, TOP], [-4.9, TOP + 0.09]], P, 0.06);
     B.put(box(2.62, 0.2, 0.14), P, 0, 0.38, -5.03);
     B.put(box(2.62, 0.05, 0.15), M.blackPlastic, 0, 0.27, -5.03);
     const plate = new THREE.MeshStandardMaterial({ map: labelTex('SI-0471-B', '#f0f0e8', '#1a2a6a'), roughness: 0.5 });
@@ -221,8 +243,8 @@ export class Bus {
     for (const z of [3.0, -2.6]) B.put(cyl(0.07, 0.07, 2.0, 10), M.metalDark, 0, 0.5, z, 0, 0, Math.PI / 2);
     // interior: piso, techo, pared de atrás, cajas de las llantas
     B.put(box(2.48, 0.06, 8.45), floorM, 0, F - 0.03, 0.775);
-    B.put(box(2.48, 0.04, 8.45), panel, 0, 2.93, 0.775);
-    B.put(box(2.48, 2.1, 0.06), panel, 0, F + 1.04, -3.45);
+    B.put(box(2.48, 0.04, 8.45), panel, 0, TOP - 0.08, 0.775);
+    B.put(box(2.48, TOP - 0.1 - F, 0.06), panel, 0, (TOP - 0.1 + F) / 2, -3.45);
     for (const s of [-1, 1]) for (const z of [3.0, -2.6]) B.put(box(0.44, 0.27, 1.12), floorM, s * 1.03, F + 0.12, z);
     // tablero, volante (aparte) y asiento del chofer
     B.put(box(2.44, 0.3, 0.4), M.blackPlastic, 0, F + 0.7, 4.76);
@@ -233,14 +255,16 @@ export class Bus {
     B.put(box(0.75, 1.15, 0.04), panel, 0.82, F + 0.58, 3.66);
     // tubos para agarrarse
     for (const s of [-1, 1]) B.put(cyl(0.018, 0.018, 6.8, 6), M.chrome, s * 0.36, F + 1.85, 0.2, Math.PI / 2, 0, 0);
-    for (const z of [3.55, 0.48, -0.48]) B.put(cyl(0.02, 0.02, 2.1, 6), M.chrome, -0.36, F + 1.05, z);
+    B.put(cyl(0.02, 0.02, 2.3, 6), M.chrome, -0.36, F + 1.15, 3.55);
+    // portaequipajes arriba de los asientos
+    for (const s of [-1, 1]) B.put(box(0.5, 0.06, 7.4), M.metalDark, s * 0.98, TOP - 0.42, 0.3);
     // botones del tablero (puertas y clima)
     const btnDoor = new THREE.MeshStandardMaterial({ color: '#2a8a3a', emissive: '#30ff60', emissiveIntensity: 0.4 });
     const btnAc = new THREE.MeshStandardMaterial({ color: '#2a5a9a', emissive: '#40a0ff', emissiveIntensity: 0.4 });
     this.btnDoorMat = btnDoor; this.btnAcMat = btnAc;
     B.put(box(0.08, 0.04, 0.08), btnDoor, 0.24, F + 0.87, 4.62);
     B.put(box(0.08, 0.04, 0.08), btnAc, 0.08, F + 0.87, 4.62);
-    const lblD = new THREE.MeshStandardMaterial({ map: labelTex('PUERTAS  CLIMA', '#111', '#ddd'), roughness: 0.5 });
+    const lblD = new THREE.MeshStandardMaterial({ map: labelTex('PUERTA  CLIMA', '#111', '#ddd'), roughness: 0.5 });
     B.put(box(0.34, 0.01, 0.06), lblD, 0.16, F + 0.855, 4.62 - 0.08);
     B.build(Bd);
     // asientos de pasajeros (material propio: cambian con el kit de lujo)
@@ -254,15 +278,15 @@ export class Bus {
     SB.build(Bd);
     // luces de adentro
     this.cabinMat = new THREE.MeshStandardMaterial({ color: '#fdfaf0', emissive: '#fff6e0', emissiveIntensity: 0 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(box(0.14, 0.02, 7.2), this.cabinMat); m.position.set(s * 0.7, 2.905, 0.6); Bd.add(m); }
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(box(0.14, 0.02, 7.2), this.cabinMat); m.position.set(s * 0.5, TOP - 0.105, 0.6); Bd.add(m); }
     this.cabinLight = new THREE.PointLight('#fff2dc', 0, 9, 1.5);
-    this.cabinLight.position.set(0, 2.6, 0.6);
+    this.cabinLight.position.set(0, 2.85, 0.6);
     Bd.add(this.cabinLight);
     // letrero de ruta (se ilumina)
     const dt = labelTex('SAN ISIDRO', '#111111', '#ffa020');
     this.destMat = new THREE.MeshStandardMaterial({ map: dt, emissive: '#ffffff', emissiveMap: dt, emissiveIntensity: 0, roughness: 0.6 });
     const dest = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.24, 0.03), this.destMat);
-    dest.position.set(0, 2.83, 5.0); Bd.add(dest);
+    dest.position.set(0, 2.82, 4.76); dest.rotation.x = -0.1; Bd.add(dest);
     // faros y calaveras
     this.headMat = new THREE.MeshStandardMaterial({ color: '#f4f0e0', emissive: '#fff2c0', emissiveIntensity: 0, roughness: 0.1 });
     this.tailMat = new THREE.MeshStandardMaterial({ color: '#8a1410', emissive: '#ff2010', emissiveIntensity: 0.05, roughness: 0.3 });
@@ -294,7 +318,7 @@ export class Bus {
     });
     // zonas para interactuar
     this.hits.push(hitbox(Bd, 0.72, F + 0.7, 4.05, 0.55, 0.7, 0.55, 'busseat', 'Sentarte al volante'));
-    this.hits.push(hitbox(Bd, 0.24, F + 0.88, 4.62, 0.12, 0.08, 0.12, 'busdoorbtn', 'Botón de las puertas'));
+    this.hits.push(hitbox(Bd, 0.24, F + 0.88, 4.62, 0.12, 0.08, 0.12, 'busdoorbtn', 'Botón de la puerta'));
     this.hits.push(hitbox(Bd, 0.08, F + 0.88, 4.62, 0.12, 0.08, 0.12, 'busac', 'Botón del clima'));
     BUS_DOORS.forEach((d, i) => this.hits.push(hitbox(Bd, -1.42, 1.5, d.z, 0.22, 1.7, 0.9, 'busenter', 'Puerta del autobús', { door: i })));
     this.hatchHit = hitbox(Bd, 0, 1.2, -5.08, 2.3, 1.5, 0.12, 'bushatch', 'Abrir / cerrar la tapa del motor');
@@ -331,8 +355,8 @@ export class Bus {
   shiftUp() { if (this.eng.gear < 2) { if (this.eng.gear === 0 && this.vel.length() > 1.5) return; this.eng.gear++; this.eng.auto = 1; } }
   shiftDown() { if (this.eng.gear > 0) { if (this.eng.gear === 1 && this.vel.length() > 1.5) return; this.eng.gear--; } }
   // puertas: abiertas de verdad o sin puerta puesta
-  doorOpenEff(i) { const s = this.host.slot('puerta' + (i + 1)); return this.doorsOpen || !s.item; }
-  anyDoorOpen() { return this.doorOpenEff(0) || this.doorOpenEff(1); }
+  doorOpenEff(i = 0) { const s = this.host.slot('puerta' + (i + 1)); return !!s && (this.doorsOpen || !s.item); }
+  anyDoorOpen() { return this.doorOpenEff(0); }
 
   // ---------------- motor ----------------
   engineStatus() {
@@ -429,10 +453,11 @@ export class Bus {
     // puertas: las hojas se abren hacia afuera y a los lados
     this.doorAmt += ((this.doorsOpen ? 1 : 0) - this.doorAmt) * Math.min(1, dt * 4);
     for (const s of this.host.slots) if (s.door !== undefined && s.item) {
-      const lv = s.item.mesh.userData.leaves; if (!lv) continue;
-      const a = this.doorAmt;
-      lv[0].position.set(-0.14 * a, 0, -0.26 - 0.36 * a);
-      lv[1].position.set(-0.14 * a, 0, 0.26 + 0.36 * a);
+      const lf = s.item.mesh.userData.leaf; if (!lf) continue;
+      // primero sale hacia afuera y luego gira sobre la bisagra de atrás hasta quedar pegada al costado
+      const a = this.doorAmt, k = a * a * (3 - 2 * a);
+      lf.position.x = -0.16 * Math.min(1, a * 2.5);
+      lf.rotation.y = -2.95 * k;
     }
     let throttle = 0, brake = 0, steerIn = 0;
     if (driving) {
@@ -564,7 +589,7 @@ export class Bus {
     this.cabinLight.intensity = cabin ? 5 : 0;
     this.btnDoorMat.emissiveIntensity = batOk ? (this.doorsOpen ? 2 : 0.5) : 0;
     this.btnAcMat.emissiveIntensity = batOk ? (this.ac ? 2 : 0.5) : 0;
-    // temperatura de adentro: el clima enfría, el sol calienta, con las puertas abiertas se va el fresco
+    // temperatura de adentro: el clima enfría, el sol calienta, con la puerta abierta se va el fresco
     const amb = game.ambientTemp ? game.ambientTemp() : 30;
     const acW = this.acWorking(st);
     let tgt = amb + 4, kk = 0.008;

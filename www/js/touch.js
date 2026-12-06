@@ -85,7 +85,7 @@ export class Touch {
         <button data-a="bdown">Cambio ▼</button>
         <button data-a="bhb">Freno mano</button>
         <button data-a="blights">Luces</button>
-        <button data-a="bdoors">Puertas</button>
+        <button data-a="bdoors">Puerta</button>
         <button data-a="bac">Clima</button>
         <button data-a="exit">Levantarse</button>
         <button class="big alt" data-a="brk">Frenar</button>

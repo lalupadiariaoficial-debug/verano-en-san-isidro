@@ -17,7 +17,7 @@ const CALLERS = ['Doña Chela', 'Don Pancho', 'La maestra Lucía', 'El padre Tom
 const REASONS = ['van a una boda', 'van a misa', 'regresan del mercado', 'van a un bautizo', 'van a trabajar', 'van al partido', 'van a visitar a la familia', 'van a unos XV años', 'regresan de la escuela', 'van al doctor', 'van a la feria'];
 const BUS_SLOT_NAMES = {
   b_empaque: 'Empaque de culata', b_culata: 'Culata diésel', b_turbo: 'Turbo', b_radiador: 'Radiador', b_mangueras: 'Mangueras del radiador', b_alternador: 'Alternador', b_compresor: 'Compresor del clima',
-  b_banda: 'Banda serpentina', b_marcha: 'Marcha', bateria: 'Batería', b_filtro_diesel: 'Filtro de diésel', filtro_aceite: 'Filtro de aceite', b_clima: 'Equipo de clima', puerta1: 'Puerta delantera', puerta2: 'Puerta de en medio', b_susp: 'Suspensión',
+  b_banda: 'Banda serpentina', b_marcha: 'Marcha', bateria: 'Batería', b_filtro_diesel: 'Filtro de diésel', filtro_aceite: 'Filtro de aceite', b_clima: 'Equipo de clima', puerta1: 'Puerta', b_susp: 'Suspensión',
 };
 
 export const BusGame = {
@@ -45,7 +45,7 @@ export const BusGame = {
     const S = this.world.spots, fl = S.busShedFloor, tb = S.busShedTable;
     for (let i = 0; i < 4; i++) { const it = this.items.create('b_llanta'); this.items.placeWorld(it, fl.x + 0.25, this.world.homeY + 0.04, fl.z - 4.6 + i * 0.42, Math.PI / 2); }
     const put = (id, dz, ry = 0) => { const it = this.items.create(id); this.items.placeWorld(it, fl.x, fl.y, fl.z + dz, ry); };
-    put('b_puerta', -1.6, 0); put('b_turbo', 0.2); put('b_mangueras', 1.2);
+    put('b_turbo', 0.2); put('b_mangueras', 1.2);
     const tput = (id, dx, dz) => { const it = this.items.create(id); this.items.placeWorld(it, tb.x + dx, tb.y, tb.z + dz, 0); };
     tput('b_inyector', -0.15, -0.9); tput('b_inyector', 0.15, -0.9); tput('b_banda', 0, 0.2);
   },
@@ -84,7 +84,7 @@ export const BusGame = {
   busEnter(door) {
     const B = this.bus, P = this.player;
     if (this.dragging) this.releaseTrailer();
-    if (!B.doorOpenEff(door)) { B.doorsOpen = true; this.audio.thud(0.3); this.toast('Abriste las puertas con la válvula de emergencia.'); return; }
+    if (!B.doorOpenEff(door)) { B.doorsOpen = true; this.audio.thud(0.3); this.toast('Abriste la puerta con la válvula de emergencia.'); return; }
     if (B.speed > 0.5) { this.toast('El autobús se está moviendo.'); return; }
     this.busMode = 'walk';
     this.busLocal = { x: -0.85, z: BUS_DOORS[door].z };
@@ -108,7 +108,7 @@ export const BusGame = {
     this.player.yaw = 0; this.player.pitch = -0.05;
     if (!this.state.bus.toldDrive) {
       this.state.bus.toldDrive = true;
-      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha (arriba) · volante, Acelerar y Frenar · Cambio ▲▼ (R N D) · Puertas · Clima · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puertas · V clima · L luces · Espacio freno de mano · E levantarse');
+      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha (arriba) · volante, Acelerar y Frenar · Cambio ▲▼ (R N D) · Puerta · Clima · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puerta · V clima · L luces · Espacio freno de mano · E levantarse');
     }
   },
   busStand() {
@@ -167,10 +167,10 @@ export const BusGame = {
   // ---------------- botones ----------------
   busDoors() {
     const B = this.bus, s = B.engineStatus();
-    if (!(s.batOk && s.charge > 3)) { this.toast('Las puertas no se mueven: no hay corriente (revisa la batería).'); return; }
+    if (!(s.batOk && s.charge > 3)) { this.toast('La puerta no se mueve: no hay corriente (revisa la batería).'); return; }
     B.doorsOpen = !B.doorsOpen;
     this.audio.blip(B.doorsOpen ? 520 : 380, 0.12, 'square', 0.08);
-    if (!B.host.slot('puerta1').item || !B.host.slot('puerta2').item) this.toast('Ojo: falta una puerta. Así cuenta como abierta.');
+    if (!B.host.slot('puerta1').item) this.toast('Ojo: no tiene puerta. Así cuenta como abierta.');
   },
   busAC() {
     const B = this.bus, s = B.engineStatus();
@@ -227,7 +227,7 @@ export const BusGame = {
     const B = this.bus, k = tg.hit.key;
     if (k === 'busenter') return this.busMode === 'walk' ? '[E] Bajar del autobús' : B.doorOpenEff(tg.hit.data.door) ? '[E] Subir al autobús' : '[E] Abrir la puerta (válvula de emergencia)';
     if (k === 'busseat') return '[E] Sentarte al volante';
-    if (k === 'busdoorbtn') return `[E] Botón de las puertas · ${B.doorsOpen ? 'abiertas' : 'cerradas'}`;
+    if (k === 'busdoorbtn') return `[E] Botón de la puerta · ${B.doorsOpen ? 'abierta' : 'cerrada'}`;
     if (k === 'busac') return `[E] Botón del clima · ${B.ac ? 'prendido' : 'apagado'} · adentro ${Math.round(B.cabinT)}°C`;
     if (k === 'bushatch') return B.host.hoodOpen ? '[E] Cerrar la tapa del motor' : '[E] Abrir la tapa del motor';
     if (k === 'busblock') return B.blocks[tg.hit.data.i] ? '[E] Quitar el bloque' : '[E] Poner un bloque (para cambiar la llanta)';
@@ -318,7 +318,7 @@ export const BusGame = {
       const cur = tr.stage === 'pickup' ? `Recoger a ${tr.n} personas en <b>${esc(tr.pick.name)}</b>` : `Siguiente parada: <b>${esc((tr.stops.find((s) => !s.done) || {}).name || '')}</b>`;
       this.modal('Viaje en curso · ' + esc(tr.caller), `<p>${cur}.</p><ol class="jobs">${tr.stops.map((s) => `<li>${s.done ? '<s>' : ''}${esc(s.name)} · bajan ${s.n}${s.done ? '</s>' : ''}</li>`).join('')}</ol>
         <p>Llegar antes de las <b>${fmtTime(tr.due)}</b> · a bordo: ${tr.seated.length} · humor de los pasajeros: ${Math.round(tr.mood)}%.</p>
-        <p class="sub">Para que suban o bajen: detente cerca de la marca y abre las puertas (X o el botón). Pagan más si llegas a tiempo, si el clima está fresco y si no vas con la puerta abierta.</p>`, [
+        <p class="sub">Para que suban o bajen: detente cerca de la marca y abre la puerta (X o el botón). Pagan más si llegas a tiempo, si el clima está fresco y si no vas con la puerta abierta.</p>`, [
         { label: 'Cancelar el viaje', fn: () => { this.cancelTrip(); } },
         { label: 'Cerrar', primary: true },
       ]);
@@ -461,17 +461,17 @@ export const BusGame = {
       if (!tr.waitStops.length && !this.pax.some((p) => p.st === 'walk')) {
         tr.stage = 'ride';
         const nx = tr.stops.find((s) => !s.done);
-        this.toast(`Todos a bordo (${tr.seated.length}). Cierra las puertas. Primera parada: ${nx ? nx.name : ''}.`);
+        this.toast(`Todos a bordo (${tr.seated.length}). Cierra la puerta. Primera parada: ${nx ? nx.name : ''}.`);
       }
     } else if (tr.stage === 'ride') {
       const ci = tr.stops.findIndex((s) => !s.done), cur = tr.stops[ci];
-      if (cur && dist(cur) < 18 && spd < 0.5 && B.doorOpenEff(1)) {
+      if (cur && dist(cur) < 18 && spd < 0.5 && B.doorOpenEff(0)) {
         if (this._boardT <= 0) {
           const p = this.pax.find((q) => q.st === 'in' && q.stop === ci);
           if (p) {
             this._boardT = 0.7;
             const wp = p.g.getWorldPosition(new THREE.Vector3());
-            const dw = B.toWorld(-1.75, BUS_DOORS[1].z);
+            const dw = B.toWorld(-1.75, BUS_DOORS[0].z);
             this.scene.add(p.g); this.standPax(p);
             p.g.position.set(dw.x, this.world.groundAt(dw.x, dw.z, wp.y + 1), dw.z);
             const away = B.toWorld(-5 - Math.random() * 3, (Math.random() - 0.5) * 6);
@@ -481,7 +481,7 @@ export const BusGame = {
             cur.done = true;
             this.payStop(cur);
             if (tr.stops.every((s) => s.done)) this.finishTrip();
-            else this.toast(`Siguiente parada: ${tr.stops.find((s) => !s.done).name}. ¡Cierra las puertas!`);
+            else this.toast(`Siguiente parada: ${tr.stops.find((s) => !s.done).name}. ¡Cierra la puerta!`);
           }
         }
       }
@@ -591,7 +591,7 @@ export const BusGame = {
     if (B.ignition) ind.push('<i class="on">LLAVE</i>');
     if (B.handbrake) ind.push('<i class="red">FRENO</i>');
     if (B.lights) ind.push('<i class="on">LUCES</i>');
-    if (B.anyDoorOpen()) ind.push('<i class="amb">PUERTAS</i>');
+    if (B.anyDoorOpen()) ind.push('<i class="amb">PUERTA</i>');
     ind.push(`<i class="${B.acWorking(s) ? 'on' : ''}">CLIMA ${Math.round(B.cabinT)}°</i>`);
     if (tr) ind.push(`<i class="on">PASAJEROS ${tr.seated.length}/${tr.n}</i>`);
     if (B.ignition && B.fluids.oil < 2) ind.push('<i class="red">ACEITE</i>');
