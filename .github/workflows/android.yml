@@ -43,6 +43,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
+          # Comprueba que el APK lleva la llave del juego; si no, la app instalada no podría actualizarse.
+          FP=$("$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | grep 'SHA-256' | head -1 | awk '{print $NF}')
+          echo "Huella de la firma: $FP"
+          if [ "$FP" != "9485dc1e0cea9b86e219ff5d6cd83277e12480f45ac08296b74eb46417a8a172" ]; then
+            echo "::error::El APK no está firmado con la llave del juego (revisa el secreto KEYSTORE_BASE64)."
+            exit 1
+          fi
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/verano-en-san-isidro-v${{ github.run_number }}.apk"
 
       - name: Publicar versión
