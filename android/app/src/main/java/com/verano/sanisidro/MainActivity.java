@@ -109,14 +109,18 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         // Pausa el juego (y lo guarda) al salir de la app.
-        web.evaluateJavascript("try{const g=window.__game;if(g&&g.started){if(!g.paused&&!g.openScreen)g.pause();g.save();}}catch(e){}", null);
+        web.evaluateJavascript("try{const g=window.__game;if(g){g.audio&&g.audio.setActive(false);if(g.started){if(!g.paused&&!g.openScreen)g.pause();g.save();}}}catch(e){}", null);
         web.onPause();
+        // detiene el juego por completo (sonido, animación y temporizadores) mientras la app no está en pantalla
+        web.pauseTimers();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        web.resumeTimers();
         web.onResume();
+        web.evaluateJavascript("try{const g=window.__game;g&&g.audio&&g.audio.setActive(true);}catch(e){}", null);
         hideBars();
         if (apkUri != null && canInstall()) install();
     }

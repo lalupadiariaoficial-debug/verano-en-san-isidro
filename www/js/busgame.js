@@ -241,7 +241,8 @@ export const BusGame = {
       el.innerHTML = `<div class="cTop"><button data-c="ac" class="cPow">CLIMA</button><span class="cIn">Adentro <b>--°</b></span></div>
         <div class="cRow"><button data-c="dn">−</button><span class="cSet"><b>22°</b><small>ajuste</small></span><button data-c="up">+</button><button data-c="fan" class="cFan">⟳ Ventilad.</button></div>
         <div class="cKeys">V clima · − / + temperatura · B ventiladores</div>`;
-      (document.getElementById('hud') || document.body).appendChild(el);
+      const host = this.touch && this.touch.enabled ? document.getElementById('touch') : document.getElementById('hud');
+      (host || document.body).appendChild(el);
       const act = { ac: () => this.busAC(), dn: () => this.busSetTemp(-1), up: () => this.busSetTemp(1), fan: () => this.busFan() };
       el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); act[b.dataset.c](); }));
       this._climaParts = { inT: el.querySelector('.cIn b'), set: el.querySelector('.cSet b'), pow: el.querySelector('.cPow'), fan: el.querySelector('.cFan') };

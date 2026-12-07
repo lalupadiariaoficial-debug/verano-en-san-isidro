@@ -3,6 +3,11 @@ export class Audio {
   constructor() {
     this.ok = false;
   }
+  // al salir de la app / apagar la pantalla: silencio total; al volver, sigue
+  setActive(on) {
+    if (!this.ok || !this.ctx) return;
+    try { if (on) this.ctx.resume?.(); else this.ctx.suspend?.(); } catch (e) {}
+  }
   init() {
     if (this.ok) { this.ctx.resume?.(); return; }
     try {

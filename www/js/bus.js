@@ -323,8 +323,9 @@ export class Bus {
     this.frontAmt = 0;
     // volante
     this.wheelPivot = new THREE.Group();
-    this.wheelPivot.position.set(0.72, F + 0.98, 4.42);
-    this.wheelPivot.rotation.x = -1.05 + Math.PI / 2;
+    // casi acostado (como en los autobuses de verdad) para que no tape el camino
+    this.wheelPivot.position.set(0.72, F + 0.9, 4.38);
+    this.wheelPivot.rotation.x = 1.22;
     Bd.add(this.wheelPivot);
     const sw = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.018, 8, 28), M.blackPlastic); this.wheelPivot.add(sw);
     const sw2 = new THREE.Mesh(box(0.44, 0.03, 0.03), M.blackPlastic); this.wheelPivot.add(sw2);

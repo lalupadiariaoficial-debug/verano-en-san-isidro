@@ -67,6 +67,11 @@ export class Game {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
     this.audio = new Audio();
+    // si sales de la app o se apaga la pantalla, el juego se pausa y se calla
+    const away = () => { this.audio.setActive(false); if (this.started && !this.paused && !this.openScreen) this.pause(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else this.audio.setActive(true); });
+    addEventListener('pagehide', away);
+    addEventListener('pageshow', () => { if (!document.hidden) this.audio.setActive(true); });
     this.input = { fwd: false, back: false, left: false, right: false, run: false, jump: false, crouch: false, key: false, lmb: false, rmb: false };
     this.paused = true;
     this.started = false;
