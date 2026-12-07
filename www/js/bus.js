@@ -78,6 +78,7 @@ export class Bus {
     this.jackCorner = -1; this.jackH = 0; this.jackTarget = 0;
     this.doorsOpen = false; this.doorAmt = 0; this.locked = false;
     this.ac = false; this.cabinT = 30; this.lux = false;
+    this.setT = 22; this.fan = false; // clima: temperatura deseada y ventiladores de recirculación
     this.bump = 0; this.comfort = 1;
     this.lastWarn = {};
     this._n = new THREE.Vector3();
@@ -634,9 +635,13 @@ export class Bus {
     // temperatura de adentro: el clima enfría, el sol calienta, con la puerta abierta se va el fresco
     const amb = game.ambientTemp ? game.ambientTemp() : 30;
     const acW = this.acWorking(st);
+    const fanOn = this.fan && batOk;
     let tgt = amb + 4, kk = 0.008;
+    // solo los ventiladores: mueven el aire y quitan el bochorno, pero no enfrían de verdad
+    if (fanOn) { tgt = amb + 1; kk = 0.015; }
     if (this.anyDoorOpen()) { tgt = amb; kk = 0.03; }
-    if (acW) { const cool = this.host.slot('b_clima').item.def.cool || 1; tgt = this.anyDoorOpen() ? amb - 3 : 20; kk = 0.05 * cool; }
+    // el clima lleva la cabina a la temperatura que pusiste (enfría o calienta); con ventiladores, más rápido
+    if (acW) { const cool = this.host.slot('b_clima').item.def.cool || 1; tgt = this.anyDoorOpen() ? Math.max(this.setT, amb - 3) : this.setT; kk = 0.05 * cool * (fanOn ? 1.8 : 1); }
     this.cabinT += (tgt - this.cabinT) * Math.min(1, kk * dt);
     // piezas flojas se caen con el camino
     if (Math.abs(vf) > 4) {
@@ -708,14 +713,14 @@ export class Bus {
   serialize() {
     return {
       pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized },
-      blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights, front: !!this.host.frontOpen, locked: this.locked, fv: 1,
+      blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights, setT: this.setT, fan: this.fan, front: !!this.host.frontOpen, locked: this.locked, fv: 1,
     };
   }
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng, { running: false, rpm: 0, auto: 1 });
     this._snap = true; this.vel.set(0, 0);
     this.blocks = d.blocks; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
-    this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights;
+    this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights; this.setT = d.setT ?? 22; this.fan = !!d.fan;
     this.host.frontOpen = !!d.front; this.locked = !!d.locked && !this.doorsOpen;
     this.ignition = false;
   }

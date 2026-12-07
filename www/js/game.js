@@ -337,6 +337,9 @@ export class Game {
         if (e.code === 'KeyF') { B.shiftDown(); this.audio.click(); }
         if (e.code === 'KeyX') this.busDoors();
         if (e.code === 'KeyV') this.busAC();
+        if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.busSetTemp(-1);
+        if (e.code === 'Equal' || e.code === 'NumpadAdd') this.busSetTemp(1);
+        if (e.code === 'KeyB') this.busFan();
       }
       if (this.riding) {
         if (e.code === 'KeyL') this.motoLights();
@@ -1893,6 +1896,7 @@ export class Game {
       e.classList.toggle('off', (t === 'wrench' && !st.tools.wrench) || (t === 'axe' && !st.tools.axe));
     });
     $('dash').hidden = !this.inVehicle;
+    this.busClimaPanel(this.busMode === 'drive' && !this.openScreen);
     $('toolbar').hidden = this.inVehicle;
     if (this.riding) {
       const Mo = this.moto;

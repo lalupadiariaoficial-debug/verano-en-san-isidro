@@ -110,7 +110,7 @@ export const BusGame = {
     this.player.yaw = 0; this.player.pitch = -0.05;
     if (!this.state.bus.toldDrive) {
       this.state.bus.toldDrive = true;
-      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha (arriba) · volante, Acelerar y Frenar · Cambio ▲▼ (R N D) · Puerta · Clima · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puerta · V clima · L luces · Espacio freno de mano · E levantarse');
+      this.toast(this.touch && this.touch.enabled ? 'Autobús: Llave y mantén Marcha (arriba) · volante, Acelerar y Frenar · Cambio ▲▼ (R N D) · Puerta · Clima (pantallita: temperatura y ventiladores) · Levantarse' : 'Autobús: K llave · Q marcha (mantener) · R/F cambio (R, N, D) · X puerta · V clima (− / + temperatura, B ventiladores) · L luces · Espacio freno de mano · E levantarse');
     }
   },
   busStand() {
@@ -219,6 +219,44 @@ export const BusGame = {
     B.doorsOpen = !B.doorsOpen;
     this.audio.blip(B.doorsOpen ? 520 : 380, 0.12, 'square', 0.08);
     if (!B.host.slot('puerta1').item) this.toast('Ojo: no tiene puerta. Así cuenta como abierta.');
+  },
+  // pantallita del clima: subir/bajar la temperatura y ventiladores
+  busSetTemp(d) {
+    const B = this.bus;
+    if (!B.engineStatus().fuses || !B.engineStatus().batOk) { this.toast('La pantalla del clima no prende: no hay corriente (batería o fusibles).'); return; }
+    B.setT = clamp(B.setT + d, 16, 30); this.audio.click();
+  },
+  busFan() {
+    const B = this.bus, s = B.engineStatus();
+    if (!s.fuses || !s.batOk) { this.toast('Los ventiladores no prenden: no hay corriente (batería o fusibles).'); return; }
+    B.fan = !B.fan; this.audio.click();
+    this.toast(B.fan ? 'Ventiladores de recirculación prendidos: mueven el aire de adentro.' : 'Apagaste los ventiladores.');
+  },
+  // la pantallita (arriba de los botones en el teléfono, arriba del tablero en la computadora)
+  busClimaPanel(show) {
+    let el = this._climaEl;
+    if (!el) {
+      el = this._climaEl = document.createElement('div');
+      el.id = 'clima';
+      el.innerHTML = `<div class="cTop"><button data-c="ac" class="cPow">CLIMA</button><span class="cIn">Adentro <b>--°</b></span></div>
+        <div class="cRow"><button data-c="dn">−</button><span class="cSet"><b>22°</b><small>ajuste</small></span><button data-c="up">+</button><button data-c="fan" class="cFan">⟳ Ventilad.</button></div>
+        <div class="cKeys">V clima · − / + temperatura · B ventiladores</div>`;
+      (document.getElementById('hud') || document.body).appendChild(el);
+      const act = { ac: () => this.busAC(), dn: () => this.busSetTemp(-1), up: () => this.busSetTemp(1), fan: () => this.busFan() };
+      el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); act[b.dataset.c](); }));
+      this._climaParts = { inT: el.querySelector('.cIn b'), set: el.querySelector('.cSet b'), pow: el.querySelector('.cPow'), fan: el.querySelector('.cFan') };
+    }
+    if (el.hidden === show) el.hidden = !show;
+    if (!show) return;
+    const B = this.bus, s = B.engineStatus(), P = this._climaParts, power = s.batOk && s.charge > 3 && s.fuses;
+    el.classList.toggle('off', !power);
+    const t = power ? Math.round(B.cabinT) + '°' : '--°', st = power ? B.setT + '°' : '--';
+    if (P.inT.textContent !== t) P.inT.textContent = t;
+    if (P.set.textContent !== st) P.set.textContent = st;
+    P.pow.classList.toggle('on', power && B.ac);
+    P.pow.classList.toggle('warn', power && B.ac && !B.acWorking(s));
+    P.fan.classList.toggle('on', power && B.fan);
+    P.inT.className = power ? (B.cabinT > 25.5 ? 'hot' : B.cabinT < 19.5 ? 'cold' : '') : '';
   },
   busAC() {
     const B = this.bus, s = B.engineStatus();
@@ -581,9 +619,21 @@ export const BusGame = {
       tr.ride += dt;
       if (spd > 2 && B.anyDoorOpen()) { tr.mood -= 6 * dt; this.busWarn('door', '¡Los pasajeros se quejan: vas con la puerta abierta!', 5); }
       if (B.cabinT > 26.5) { tr.hot += dt; tr.mood -= 0.2 * dt; this.busWarn('hot', `Hace mucho calor adentro (${Math.round(B.cabinT)}°C). ${B.ac ? 'Revisa el clima.' : 'Prende el clima (V).'}`, 30); }
+      tr.cmtT = (tr.cmtT ?? 25 + Math.random() * 20) - dt;
+      if (tr.cmtT <= 0) { tr.cmtT = 40 + Math.random() * 45; this.busPaxComment(); }
       if (B.bump > 1.2 && spd > 3) { tr.mood -= (B.bump - 1.2) * 3 * dt; this.busWarn('bump', 'Los pasajeros brincan en sus asientos. ¡Más despacio!', 15); }
       tr.mood = clamp(tr.mood, 0, 100);
     }
+  },
+  // de vez en cuando un pasajero comenta cómo se siente la temperatura (solo comentario)
+  busPaxComment() {
+    const T = this.bus.cabinT, pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const who = pick(['Una señora', 'Un señor', 'Una muchacha', 'Un abuelito', 'Un niño', 'La señora de adelante', 'Un muchacho de atrás']);
+    let say = null;
+    if (T < 19.5) say = pick(['Está algo fresco aquí adentro, chofer, ¿le sube tantito?', '¡Brr! Ya se me enfriaron las manos.', 'Qué fresquito... casi traigo suéter.', 'Chofer, ¿no está muy fuerte el aire?']);
+    else if (T > 25.5) say = pick(['Uf, está calientito aquí adentro, chofer.', 'Qué bochorno... ¿le baja tantito al clima?', 'Ya me estoy echando aire con el sombrero.', 'Está como para una nieve, ¿verdad?']);
+    else if (T >= 20.5 && T <= 24 && Math.random() < 0.35) say = pick(['Qué rico está el clima, chofer.', 'Así da gusto viajar, bien fresquito.', 'Está muy agusto aquí adentro.']);
+    if (say) this.toast(`💬 ${who}: "${say}"`);
   },
   payStop(s) {
     const st = this.state, tr = st.bus.trip, B = this.bus;

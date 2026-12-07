@@ -150,6 +150,21 @@ body.tDrive #tWheel{display:block}body.tDrive #tJoy{display:none}
 #tWheel .rim i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;background:rgba(40,42,46,.9);border:2px solid rgba(255,210,122,.7)}
 #tWheel .rim::before{content:"";position:absolute;left:50%;top:-16px;width:8px;height:16px;margin-left:-4px;background:#ffd27a;border-radius:2px}
 .tTop .crank{background:rgba(194,86,42,.6)!important;border-color:#e07a4a!important}
+#clima{position:fixed;right:22px;bottom:205px;width:280px;box-sizing:border-box;padding:8px 10px;border-radius:10px;background:rgba(10,24,30,.82);border:1.5px solid rgba(120,220,230,.45);color:#bff4f7;font-family:"Barlow Condensed",sans-serif;pointer-events:auto;text-shadow:none;user-select:none;-webkit-user-select:none;touch-action:none}
+#clima.off{opacity:.55}
+#clima .cTop,#clima .cRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#clima .cRow{margin-top:6px}
+#clima button{font:600 14px/1 "Barlow Condensed",sans-serif;color:#dff;background:rgba(255,255,255,.08);border:1.5px solid rgba(160,230,240,.45);border-radius:8px;padding:6px 10px;min-height:0;cursor:pointer}
+#clima button.on{background:rgba(70,200,220,.4);border-color:#7fe6f0;color:#fff}
+#clima button.warn{background:rgba(220,120,40,.45);border-color:#f0a060}
+#clima [data-c=dn],#clima [data-c=up]{width:38px;font-size:20px;padding:4px 0}
+#clima .cIn{font-size:15px;opacity:.9}#clima .cIn b{font-size:24px;margin-left:4px;font-family:monospace}
+#clima .cIn b.hot{color:#ffb070}#clima .cIn b.cold{color:#9fd6ff}
+#clima .cSet{display:flex;flex-direction:column;align-items:center;line-height:1}#clima .cSet b{font:700 22px monospace}#clima .cSet small{font-size:11px;opacity:.7}
+#clima .cKeys{margin-top:5px;font-size:11px;opacity:.6;text-align:center}
+body.touch #clima{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 266px);width:256px;padding:6px 8px}
+body.touch #clima .cKeys{display:none}
+@media (max-height:420px){body.touch #clima{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 226px);width:218px}}
 .tTop .buse.on{background:rgba(255,210,122,.55)!important;border-color:#ffd27a!important}
 #tJoy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 8px rgba(0,0,0,.4)}
 #touch button{min-height:0;padding:0;border-radius:50%;background:rgba(14,16,18,.5);border:1.5px solid rgba(255,255,255,.4);color:#fff;font:600 14px/1.05 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.7);touch-action:none;-webkit-tap-highlight-color:transparent}
@@ -289,7 +304,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <div><h4>Autobús</h4>
       <div><kbd>E</kbd> en una puerta abierta: subir / bajar · al volante: sentarte / levantarte</div>
       <div><kbd>K</kbd> llave · <kbd>Q</kbd> marcha · <kbd>R</kbd>/<kbd>F</kbd> cambio (R, N, D automático)</div>
-      <div><kbd>X</kbd> puerta · <kbd>V</kbd> clima · <kbd>L</kbd> luces · <kbd>Espacio</kbd> freno de mano</div>
+      <div><kbd>X</kbd> puerta · <kbd>V</kbd> clima · <kbd>−</kbd> <kbd>+</kbd> temperatura · <kbd>B</kbd> ventiladores · <kbd>L</kbd> luces · <kbd>Espacio</kbd> freno de mano</div>
       <div><kbd>N</kbd> teléfono: llamadas para viajes con pasajeros</div>
     </div>
     <div><h4>Moto del abuelo</h4>
