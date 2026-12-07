@@ -75,6 +75,7 @@ export class Bus {
     this.eng = { running: false, rpm: 0, temp: 24, gear: 1, auto: 1, crank: 0, shift: 0, block: 100, seized: false, throttle: 0 };
     this.ignition = false; this.lights = false; this.handbrake = true;
     this.blocks = [true, true, true, true];
+    this.jackCorner = -1; this.jackH = 0; this.jackTarget = 0;
     this.doorsOpen = false; this.doorAmt = 0; this.locked = false;
     this.ac = false; this.cabinT = 30; this.lux = false;
     this.bump = 0; this.comfort = 1;
@@ -372,7 +373,7 @@ export class Bus {
     this.comfort = s?.item ? s.item.def.comfort || 1 : 0.6;
   }
   wheelR(i) { const s = this.host.slots.find((q) => q.wheel === i); return s.item ? s.item.def.radius || R : 0; }
-  supported(i) { return this.blocks[i]; }
+  supported(i) { return this.blocks[i] || (this.jackCorner === i && this.jackH > 0.3); }
   get speed() { return this.vel.length(); }
   get gearName() { return GEARS[this.eng.gear] + (GEARS[this.eng.gear] === 'D' ? this.eng.auto : ''); }
   shiftUp() { if (this.eng.gear < 2) { if (this.eng.gear === 0 && this.vel.length() > 1.5) return; this.eng.gear++; this.eng.auto = 1; } }
@@ -498,7 +499,11 @@ export class Bus {
     this.updateEngine(dt, driving && input.key, throttle, game);
     const st = this.engineStatus();
     const wheelsIn = [0, 1, 2, 3].map((i) => this.wheelR(i) > 0);
-    const onBlocks = this.blocks.some((b) => b);
+    const onBlocks = this.blocks.some((b) => b) || this.jackCorner >= 0;
+    // gato: sube y baja poco a poco (bombeando)
+    if (this.jackCorner < 0) this.jackTarget = 0;
+    this.jackH += clamp(this.jackTarget - this.jackH, -0.3 * dt, 0.14 * dt);
+    if (this.jackCorner < 0 && this.jackH <= 0.001) this.jackH = 0;
     const speedAbs = this.vel.length();
     const steerMax = Math.min(0.6 / (1 + speedAbs * 0.05), Math.atan((WB * 7) / Math.max(1, speedAbs * speedAbs)));
     this.steer += (steerIn * steerMax - this.steer) * Math.min(1, dt * 4);
@@ -571,9 +576,12 @@ export class Bus {
     const h = CORN.map(([lx, lz], i) => {
       const wx = this.pos.x + lx * cosYaw + lz * sinYaw, wz = this.pos.z - lx * sinYaw + lz * cosYaw;
       const g = W.groundAt(wx, wz, this.pos.y + 1.2);
-      if (this.blocks[i]) return g;
-      const r = this.wheelR(i);
-      return r ? g + (r - R) : g - 0.3;
+      let hh;
+      if (this.blocks[i]) hh = g;
+      else { const r = this.wheelR(i); hh = r ? g + (r - R) : g - 0.3; }
+      // el gato empuja esa esquina hacia arriba
+      if (i === this.jackCorner) hh = Math.max(hh, g - 0.2 + this.jackH);
+      return hh;
     });
     const targetY = (h[0] + h[1] + h[2] + h[3]) / 4;
     const tp = Math.atan2((h[0] + h[1]) / 2 - (h[2] + h[3]) / 2, WB);

@@ -105,6 +105,7 @@ export const BusGame = {
   busSit() {
     if (this.busMode !== 'walk') { this.toast('Sube por la puerta para manejar.'); return; }
     if (this.state.held) { this.toast('Suelta lo que traes primero (G).'); return; }
+    if (this.jackItem(this.bus)) { this.toast('Primero baja y quita el gato del autobús.'); return; }
     this.busMode = 'drive';
     this.player.yaw = 0; this.player.pitch = -0.05;
     if (!this.state.bus.toldDrive) {

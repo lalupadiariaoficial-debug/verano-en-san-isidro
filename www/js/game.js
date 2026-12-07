@@ -303,7 +303,7 @@ export class Game {
       if (![...this.items.all.values()].some((i) => i.id === 'camilla')) {
         const sp = this.world.spots.garageFloorL, it = this.items.create('camilla');
         this.items.placeWorld(it, sp.x, sp.y, sp.z - 0.3, 0.1);
-        setTimeout(() => this.toast('Hay una camilla de mecánico en la cochera: úsala para meterte abajo de la camioneta.'), 2600);
+        setTimeout(() => this.toast('Hay una camilla de mecánico en la cochera: cárgala con E y acuéstate en ella con clic para meterte abajo de la camioneta o del autobús.'), 2600);
       }
     }
     this.toast('Partida cargada.');
@@ -551,6 +551,8 @@ export class Game {
   interact() {
     const st = this.state, tg = this.target;
     if (this.riding) { this.dismountMoto(); return; }
+    // acostado en la camilla: no puedes subirte a nada ni cargar la camilla en la que estás
+    if (this.under && tg && (tg.kind === 'hit' || (tg.kind === 'item' && tg.item === this.under.item))) return;
     if (this.busMode === 'drive') {
       if (tg && tg.kind === 'hit' && (tg.hit.key === 'busdoorbtn' || tg.hit.key === 'busac')) { this.busHit(tg.hit); return; }
       this.busStand(); return;
@@ -566,7 +568,6 @@ export class Game {
       const it = tg.item;
       if (it.id === 'llaves') { st.hasKeys = true; this.items.destroy(it); this.toast('Tomaste las llaves de la camioneta.'); this.audio.click(); return; }
       if (it.id === 'gato' && it.data.on) { this.jackMenu(it); return; }
-      if (it.id === 'camilla' && this.nearTruckFor(it)) { this.enterUnder(it); return; }
       if (it.id === 'hacha') { st.tools.axe = true; st.equip = 'axe'; this.items.destroy(it); this.toast('Tomaste el hacha (tecla 3).'); return; }
       this.hold(it);
       return;
@@ -578,7 +579,7 @@ export class Game {
       if (deps.length) { this.toast('Primero quita: ' + deps.map((d) => d.item.def.name).join(', ')); return; }
       if (item.bolts.some((b) => b > 0)) { this.toast('Está atornillada. Afloja todos los tornillos con la llave (2).'); return; }
       if (host === this.truck.host && slot.wheel !== undefined && !this.truck.supported(slot.wheel)) { this.toast('Levanta esa esquina con el gato antes de quitar la llanta.'); return; }
-      if (host === this.bus.host && slot.wheel !== undefined && !this.bus.supported(slot.wheel)) { this.toast('Pon el bloque en esa esquina del autobús antes de quitar la llanta.'); return; }
+      if (host === this.bus.host && slot.wheel !== undefined && !this.bus.supported(slot.wheel)) { this.toast('Pon el bloque o levanta esa esquina del autobús con el gato antes de quitar la llanta.'); return; }
       host.remove(slot);
       this.hold(item);
       return;
@@ -677,6 +678,8 @@ export class Game {
     if (tg && tg.kind === 'bolt') { this.turnBolt(tg, +1); return; }
     if (wheel) return;
     const it = st.held;
+    // Acción sobre la camilla: acostarte en ella, esté donde esté
+    if (!it && tg && tg.kind === 'item' && tg.item.id === 'camilla') { this.enterUnder(tg.item); return; }
     if (it) {
       const t = this.slotTarget(it);
       if (t) { this.installPart(it, t); return; }
@@ -715,7 +718,7 @@ export class Game {
     const miss = t.host.missingReq(t.slot);
     if (miss.length) { this.toast('Antes necesitas instalar: ' + miss.map((id) => this.slotLabel(id)).join(', ')); return; }
     if (t.host === this.truck.host && t.slot.wheel !== undefined && !this.truck.supported(t.slot.wheel)) { this.toast('Levanta esa esquina con el gato para poder poner la llanta.'); return; }
-    if (t.host === this.bus.host && t.slot.wheel !== undefined && !this.bus.supported(t.slot.wheel)) { this.toast('Pon el bloque en esa esquina del autobús para poder poner la llanta.'); return; }
+    if (t.host === this.bus.host && t.slot.wheel !== undefined && !this.bus.supported(t.slot.wheel)) { this.toast('Pon el bloque o levanta esa esquina del autobús con el gato para poder poner la llanta.'); return; }
     if (t.host === this.truck.host && UNDER.includes(t.slot.id) && !this.reachUnder()) { this.toast('Métete abajo con la camilla (o levanta el frente con el gato) para alcanzar abajo del motor.'); return; }
     this.state.held = null;
     this.updateHeld();
@@ -1131,93 +1134,140 @@ export class Game {
     Tr.apply(dt);
   }
 
-  // ---------- camilla: acostarse y meterse abajo de la camioneta ----------
-  reachUnder() { return this.truck.frontUp() || !!this.under; }
-  nearTruckFor(it) {
-    if (this.driving || this.riding) return false;
+  // ---------- camilla: cargarla (Usar) y acostarte en ella (Acción) donde esté ----------
+  reachUnder() { return this.truck.frontUp() || this.under?.veh === this.truck; }
+  // ¿la camilla está junto a la camioneta o al autobús? (para meterte abajo)
+  camillaVeh(it) {
+    if (this.driving || this.riding) return null;
     const p = it.mesh.getWorldPosition(this.tmpV3 || (this.tmpV3 = new THREE.Vector3()));
-    const l = this.truck.toLocal(p.x, p.z);
-    return Math.abs(l.x) < 2.6 && Math.abs(l.z) < 3.6;
+    let l = this.truck.toLocal(p.x, p.z);
+    if (Math.abs(l.x) < 2.6 && Math.abs(l.z) < 3.6) return this.truck;
+    if (this.state.bus?.owned && !this.busMode) { l = this.bus.toLocal(p.x, p.z); if (Math.abs(l.x) < 2.8 && Math.abs(l.z) < 6.3) return this.bus; }
+    return null;
   }
+  underBounds(V) { return V === this.bus ? { x: 1.15, z0: -5.0, z1: 5.3, out: 1.8 } : { x: 1.25, z0: -2.3, z1: 2.5, out: 1.45 }; }
   enterUnder(it) {
     if (this.state.held) { this.toast('Suelta lo que traes primero (G).'); return; }
-    const T = this.truck, P = this.player;
-    const l = T.toLocal(P.pos.x, P.pos.z);
-    // empiezas abajo del motor, entrando por el lado donde estabas
-    const side = l.x >= 0 ? 1 : -1;
+    if (this.under || this.inVehicle || this.busMode) return;
+    const V = this.camillaVeh(it), P = this.player, tc = this.touch && this.touch.enabled;
+    const p = it.mesh.getWorldPosition(new THREE.Vector3());
     this.fade(() => {
-      this.under = { item: it, lx: side * 0.15, lz: clamp(l.z, -1.9, 1.85), side };
       it.loc = { t: 'world' };
-      P.pitch = 1.15; P.yaw = T.yaw + Math.PI; // boca arriba, viendo hacia el motor
-      this.toast(this.touch && this.touch.enabled ? 'Estás abajo de la camioneta. Muévete con la palanca · Saltar: salir.' : 'Estás abajo de la camioneta. Muévete con WASD · Espacio: salir.');
+      if (V) {
+        const B = this.underBounds(V), l = V.toLocal(p.x, p.z);
+        // entras por el lado donde está la camilla
+        const side = l.x >= 0 ? 1 : -1;
+        this.under = { item: it, veh: V, lx: side * Math.min(Math.abs(l.x), 0.15), lz: clamp(l.z, B.z0 + 0.4, B.z1 - 0.4), side };
+        P.pitch = 1.15; P.yaw = V.yaw + Math.PI; // boca arriba, viendo hacia adelante
+        const nm = V === this.bus ? 'del autobús' : 'de la camioneta';
+        this.toast(tc ? `Estás abajo ${nm}. Muévete con la palanca · Saltar: levantarte.` : `Estás abajo ${nm}. Muévete con WASD · Espacio: levantarte.`);
+      } else {
+        this.under = { item: it, veh: null, x: p.x, z: p.z, yaw: it.mesh.rotation.y };
+        P.pitch = 1.0;
+        this.toast(tc ? 'Estás acostado en la camilla. Muévete con la palanca · Saltar: levantarte.' : 'Estás acostado en la camilla. Rueda con WASD · Espacio: levantarte.');
+      }
+      this.audio.thud(0.2);
     });
   }
   exitUnder() {
     const U = this.under; if (!U) return;
-    const T = this.truck, P = this.player;
+    const P = this.player, V = U.veh;
     this.under = null;
+    if (!V) {
+      // te levantas junto a la camilla, que se queda donde la dejaste
+      const ox = Math.cos(P.yaw) * 0.55, oz = -Math.sin(P.yaw) * 0.55;
+      P.pos.set(U.x + ox, this.world.groundAt(U.x + ox, U.z + oz, P.pos.y + 0.5), U.z + oz);
+      P.collide([]);
+      P.vy = 0; P.pitch = 0;
+      this.items.placeWorld(U.item, U.x, this.world.groundAt(U.x, U.z, P.pos.y + 0.5), U.z, U.item.mesh.rotation.y);
+      this.audio.thud(0.2);
+      return;
+    }
+    const B = this.underBounds(V);
     const side = U.lx >= 0 ? 1 : -1;
-    const w = T.toWorld(side * 1.45, U.lz);
-    P.pos.set(w.x, this.world.groundAt(w.x, w.z, T.pos.y + 0.5), w.z);
-    P.vy = 0; P.pitch = 0; P.yaw = T.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + Math.PI;
-    const c = T.toWorld(side * 1.15, U.lz);
-    this.items.placeWorld(U.item, c.x, this.world.groundAt(c.x, c.z, T.pos.y + 0.5), c.z, T.yaw);
+    const w = V.toWorld(side * B.out, U.lz);
+    P.pos.set(w.x, this.world.groundAt(w.x, w.z, V.pos.y + 0.5), w.z);
+    P.vy = 0; P.pitch = 0; P.yaw = V.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + Math.PI;
+    const c = V.toWorld(side * (B.out - 0.3), U.lz);
+    this.items.placeWorld(U.item, c.x, this.world.groundAt(c.x, c.z, V.pos.y + 0.5), c.z, V.yaw);
     this.audio.thud(0.2);
   }
   updateUnder(dt) {
-    const U = this.under, T = this.truck, P = this.player, I = this.input;
+    const U = this.under, V = U.veh, P = this.player, I = this.input;
     if (I.jump) { I.jump = false; this.exitUnder(); return; }
-    // moverse rodando: según hacia dónde ves, pero en el plano de la camioneta
+    // moverse rodando según hacia dónde ves
     const f = (I.fwd ? 1 : 0) - (I.back ? 1 : 0), s = (I.right ? 1 : 0) - (I.left ? 1 : 0);
+    let mx = 0, mz = 0;
     if (f || s) {
       const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), L = Math.hypot(f, s), sp = 0.9;
-      const mx = ((-sy * f + cy * s) / L) * sp * dt, mz = ((-cy * f - sy * s) / L) * sp * dt;
-      const c = Math.cos(T.yaw), si = Math.sin(T.yaw);
-      U.lx = clamp(U.lx + mx * c - mz * si, -1.25, 1.25);
-      U.lz = clamp(U.lz + mx * si + mz * c, -2.3, 2.5);
+      mx = ((-sy * f + cy * s) / L) * sp * dt; mz = ((-cy * f - sy * s) / L) * sp * dt;
     }
-    const w = T.toWorld(U.lx, U.lz);
-    const gy = this.world.groundAt(w.x, w.z, T.pos.y + 0.5);
-    P.pos.set(w.x, gy, w.z); P.moving = 0;
-    U.item.mesh.position.set(w.x, gy + U.item.def.size[1] / 2 + 0.002, w.z);
-    U.item.mesh.rotation.set(0, T.yaw, 0);
-    this.camera.position.set(w.x, gy + 0.24, w.z);
+    let wx, wz, ry, gy;
+    if (V) {
+      const B = this.underBounds(V), c = Math.cos(V.yaw), si = Math.sin(V.yaw);
+      U.lx = clamp(U.lx + mx * c - mz * si, -B.x, B.x);
+      U.lz = clamp(U.lz + mx * si + mz * c, B.z0, B.z1);
+      const w = V.toWorld(U.lx, U.lz); wx = w.x; wz = w.z; ry = V.yaw;
+      gy = this.world.groundAt(wx, wz, V.pos.y + 0.5);
+    } else {
+      // rodando libre por el piso: no atraviesa paredes ni muebles
+      if (mx || mz) {
+        const ox = P.pos.x, oz = P.pos.z, oy = P.pos.y;
+        P.pos.set(U.x + mx, oy, U.z + mz); P.collide([]);
+        const ng = this.world.groundAt(P.pos.x, P.pos.z, oy + 0.3);
+        if (Math.abs(ng - oy) < 0.25) { U.x = P.pos.x; U.z = P.pos.z; }
+        P.pos.set(ox, oy, oz);
+        const tgt = Math.atan2(-mx, -mz); let d = tgt - U.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+        if (Math.abs(d) > Math.PI / 2) d = Math.atan2(Math.sin(d + Math.PI), Math.cos(d + Math.PI));
+        U.yaw += d * Math.min(1, dt * 4);
+      }
+      wx = U.x; wz = U.z; ry = U.yaw;
+      gy = this.world.groundAt(wx, wz, P.pos.y + 0.4);
+    }
+    P.pos.set(wx, gy, wz); P.moving = 0;
+    U.item.mesh.position.set(wx, gy + U.item.def.size[1] / 2 + 0.002, wz);
+    U.item.mesh.rotation.set(0, ry, 0);
+    this.camera.position.set(wx, gy + 0.24, wz);
     this.camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
     I.jump = false;
   }
 
-  // ---------- gato hidráulico ----------
-  jackItem() { for (const it of this.items.all.values()) if (it.id === 'gato' && it.data.on) return it; return null; }
+  // ---------- gato hidráulico (camioneta o autobús) ----------
+  jackVeh(it) { return it.data.veh === 'bus' ? this.bus : this.truck; }
+  jackItem(veh = this.truck) { for (const it of this.items.all.values()) if (it.id === 'gato' && it.data.on && this.jackVeh(it) === veh) return it; return null; }
   // puntos donde se pone el gato (abajo del chasis, junto a cada llanta, sin chocar con los bloques)
-  jackPoint(i, out = new THREE.Vector3()) {
-    const T = this.truck, C = [[0.5, 1.08], [-0.5, 1.08], [0.5, -1.02], [-0.5, -1.02]][i];
-    const c = Math.cos(T.yaw), s = Math.sin(T.yaw);
-    out.set(T.pos.x + C[0] * c + C[1] * s, 0, T.pos.z - C[0] * s + C[1] * c);
-    out.y = this.world.groundAt(out.x, out.z, T.pos.y + 0.5);
+  jackPoint(i, out = new THREE.Vector3(), veh = this.truck) {
+    const C = veh === this.bus ? [[0.5, 3.0], [-0.5, 3.0], [0.5, -2.6], [-0.5, -2.6]][i] : [[0.5, 1.08], [-0.5, 1.08], [0.5, -1.02], [-0.5, -1.02]][i];
+    const c = Math.cos(veh.yaw), s = Math.sin(veh.yaw);
+    out.set(veh.pos.x + C[0] * c + C[1] * s, 0, veh.pos.z - C[0] * s + C[1] * c);
+    out.y = this.world.groundAt(out.x, out.z, veh.pos.y + 0.5);
     return out;
   }
   placeJack(it) {
-    const T = this.truck, P = this.player.pos;
-    if (this.jackItem()) { this.toast('Ya hay un gato puesto en la camioneta.'); return; }
-    if (T.vel.length() > 0.3) { this.toast('La camioneta se está moviendo.'); return; }
-    let best = -1, bd = 2.6;
+    const P = this.player.pos;
+    let best = -1, bd = 2.6, bv = null;
     const v = new THREE.Vector3();
-    for (let i = 0; i < 4; i++) { this.jackPoint(i, v); const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < bd) { bd = d; best = i; } }
-    if (best < 0) { this.toast('Acércate a una llanta de la camioneta para poner el gato abajo.'); return; }
-    this.jackPoint(best, v);
-    this.items.placeWorld(it, v.x, v.y, v.z, T.yaw + (best % 2 ? -Math.PI / 2 : Math.PI / 2));
-    it.data.on = true; it.data.corner = best; it.data.h = 0;
+    const vehs = [this.truck]; if (this.state.bus?.owned) vehs.push(this.bus);
+    for (const veh of vehs) for (let i = 0; i < 4; i++) { this.jackPoint(i, v, veh); const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < bd) { bd = d; best = i; bv = veh; } }
+    if (best < 0) { this.toast('Acércate a una llanta de la camioneta o del autobús para poner el gato abajo.'); return; }
+    const isBus = bv === this.bus, name = isBus ? 'el autobús' : 'la camioneta';
+    if (this.jackItem(bv)) { this.toast(`Ya hay un gato puesto en ${name}.`); return; }
+    if (bv.vel.length() > 0.3) { this.toast(`${isBus ? 'El autobús' : 'La camioneta'} se está moviendo.`); return; }
+    this.jackPoint(best, v, bv);
+    this.items.placeWorld(it, v.x, v.y, v.z, bv.yaw + (best % 2 ? -Math.PI / 2 : Math.PI / 2));
+    it.data.on = true; it.data.corner = best; it.data.h = 0; it.data.veh = isBus ? 'bus' : 'truck';
     this.state.held = null; this.updateHeld();
     this.audio.thud(0.4);
-    this.toast('Pusiste el gato abajo de la ' + ['llanta delantera izquierda', 'llanta delantera derecha', 'llanta trasera izquierda', 'llanta trasera derecha'][best] + '. Úsalo (E) para subir.');
+    this.toast(`Pusiste el gato abajo de la ${['llanta delantera izquierda', 'llanta delantera derecha', 'llanta trasera izquierda', 'llanta trasera derecha'][best]} de ${name}. Úsalo (E) para subir.`);
   }
   jackMenu(it) {
-    const T = this.truck, up = it.data.h > 0;
+    const T = this.jackVeh(it), isBus = T === this.bus, up = it.data.h > 0;
     const where = ['delantera izquierda', 'delantera derecha', 'trasera izquierda', 'trasera derecha'][it.data.corner];
-    this.modal('Gato hidráulico', `<p>Está abajo de la llanta <b>${where}</b>. ${up ? 'La esquina está <b>levantada</b>: ya puedes quitar o poner esa llanta' + (it.data.corner < 2 ? ' y trabajar abajo del motor (tapón del cárter y filtro de aceite).' : '.') : 'Está abajo, sin levantar.'}</p>`, [
-      { label: 'Subir', primary: !up, disabled: up, fn: () => { it.data.h = 1; this.audio.ratchet(); this.toast('Bombeando el gato... la camioneta va subiendo.'); } },
+    const extra = !isBus && it.data.corner < 2 ? ' y trabajar abajo del motor (tapón del cárter y filtro de aceite).' : '.';
+    this.modal('Gato hidráulico', `<p>Está abajo de la llanta <b>${where}</b> de ${isBus ? 'el autobús' : 'la camioneta'}. ${up ? 'La esquina está <b>levantada</b>: ya puedes quitar o poner esa llanta' + extra : 'Está abajo, sin levantar.'}</p>`, [
+      { label: 'Subir', primary: !up, disabled: up, fn: () => { it.data.h = 1; this.audio.ratchet(); this.toast(`Bombeando el gato... ${isBus ? 'el autobús' : 'la camioneta'} va subiendo.`); } },
       { label: 'Bajar', disabled: !up, fn: () => {
-        if (T.wheelR(it.data.corner) === 0 && !T.blocks[it.data.corner]) this.toast('¡Ojo! Esa esquina no tiene llanta: la camioneta va a quedar sobre el piso.');
+        if (T.wheelR(it.data.corner) === 0 && !T.blocks[it.data.corner]) this.toast(`¡Ojo! Esa esquina no tiene llanta: ${isBus ? 'el autobús' : 'la camioneta'} va a quedar sobre el piso.`);
         it.data.h = 0; this.audio.ratchet();
       } },
       { label: 'Quitar el gato', disabled: up || T.jackH > 0.03, fn: () => { it.data.on = false; T.jackCorner = -1; this.hold(it); } },
@@ -1225,14 +1275,16 @@ export class Game {
     ]);
   }
   updateJack() {
-    const T = this.truck, it = this.jackItem();
-    if (!it) { T.jackCorner = -1; return; }
-    T.jackCorner = it.data.corner;
-    T.jackTarget = it.data.h ? 0.42 : 0;
-    const v = this.jackPoint(it.data.corner, this._jv || (this._jv = new THREE.Vector3()));
-    it.mesh.position.set(v.x, v.y + it.def.size[1] / 2 + 0.002, v.z);
-    const sd = it.mesh.userData.saddle;
-    if (sd) sd.position.y = 0.08 + Math.max(0, T.jackH - 0.06) * 0.9;
+    for (const T of [this.truck, this.bus]) {
+      const it = this.jackItem(T);
+      if (!it) { T.jackCorner = -1; continue; }
+      T.jackCorner = it.data.corner;
+      T.jackTarget = it.data.h ? 0.42 : 0;
+      const v = this.jackPoint(it.data.corner, this._jv || (this._jv = new THREE.Vector3()), T);
+      it.mesh.position.set(v.x, v.y + it.def.size[1] / 2 + 0.002, v.z);
+      const sd = it.mesh.userData.saddle;
+      if (sd) sd.position.y = 0.08 + Math.max(0, T.jackH - 0.06) * 0.9;
+    }
   }
 
   // grúa: lleva la moto o la camioneta a la casa (por si moriste o la dejaste lejos)
@@ -1260,6 +1312,8 @@ export class Game {
       const S = this.world.spots;
       if (which === 'bus') {
         const B = this.bus, bs = S.busShed;
+        const jb = this.jackItem(B);
+        if (jb) { jb.data.on = false; jb.data.h = 0; B.jackCorner = -1; B.jackH = 0; }
         B.eng.running = false; B.ignition = false; B.handbrake = true; B.doorsOpen = false;
         B.placeAt(bs.x, bs.z, Math.PI);
         if (Math.hypot(this.player.pos.x - bs.x, this.player.pos.z - bs.z) < 6.5) { const p = S.porch; this.player.pos.set(p.x, this.world.groundAt(p.x, p.z) + 0.05, p.z); }
@@ -1747,7 +1801,7 @@ export class Game {
     } else if (tg.kind === 'item') {
       txt = `[E] Tomar ${tg.item.def.name}${this.itemExtra(tg.item)}`;
       if (tg.item.id === 'gato' && tg.item.data.on) txt = `[E] Gato hidráulico: subir o bajar la camioneta`;
-      if (tg.item.id === 'camilla' && this.nearTruckFor(tg.item)) txt = '[E] Acostarte en la camilla y meterte abajo de la camioneta';
+      if (tg.item.id === 'camilla') { const V = this.camillaVeh(tg.item); txt = `[E] Cargar la camilla · [Clic] Acostarte${V ? (V === this.bus ? ' y meterte abajo del autobús' : ' y meterte abajo de la camioneta') : ' en la camilla'}`; }
       if (tg.item.id === 'tronco' && st.equip === 'axe' && tg.item.data.onBlock) txt = `[Clic] Partir tronco (${3 - (tg.item.data.hits || 0)} golpes)`;
     } else if (tg.kind === 'hit') {
       const k = tg.hit.key;
@@ -1771,7 +1825,7 @@ export class Game {
       else if (it.def.kind === 'pintura') txt = this.truck.pos.distanceTo(this.player.pos) < 4 ? '[Clic] Pintar la camioneta' : 'Acércate a la camioneta para pintarla';
       else txt = '[G] Soltar';
     }
-    if (this.under && !txt) txt = '[Espacio] Salir de abajo de la camioneta';
+    if (this.under && !txt) txt = this.under.veh ? `[Espacio] Salir de abajo ${this.under.veh === this.bus ? 'del autobús' : 'de la camioneta'}` : '[Espacio] Levantarte de la camilla';
     if (this.dragging) txt = this.canHook() ? '[E] Enganchar el remolque a la moto' : '[E] Soltar el remolque';
     if (txt && this.touch && this.touch.enabled) txt = this.touch.label(txt);
     if (el.textContent !== txt) el.textContent = txt;
@@ -2002,7 +2056,8 @@ export class Game {
       <li><b>Lubricación:</b> tapón del cárter y filtro de aceite (por abajo: métete con la camilla o levanta el frente con el gato), luego 4 L de aceite por la tapa de punterías. Para cambiar el aceite, quita el tapón y se vacía.</li>
       <li><b>Eléctrico:</b> marcha (abajo del lado derecho) y batería cargada.</li>
       <li><b>Llantas:</b> 4 llantas, 5 birlos cada una. Luego quita los bloques.</li>
-      <li><b>Gato hidráulico:</b> está en la cochera. Tómalo, acércate a una llanta y haz clic para ponerlo abajo; úsalo (E) para subir o bajar esa esquina. Con la esquina arriba puedes quitar y poner la llanta. No se puede manejar con el gato puesto.</li>
+      <li><b>Gato hidráulico:</b> está en la cochera. Tómalo, acércate a una llanta de la camioneta o del autobús y haz clic para ponerlo abajo; úsalo (E) para subir o bajar esa esquina. Con la esquina arriba puedes quitar y poner la llanta. No se puede manejar con el gato puesto.</li>
+      <li><b>Camilla:</b> E (Usar) la carga para llevarla a otro lado; clic (Acción) te acuestas en ella donde esté. Junto a la camioneta o al autobús te metes abajo; en otro lugar ruedas por el piso. Espacio (Saltar) para levantarte.</li>
       <li><b>Remolque de la moto:</b> está al lado de la cochera. Apunta a la lanza y usa E para jalarlo; llévalo atrás de la moto y presiona E para engancharlo. Deja cajas y paquetes en la caja del remolque (G).</li>
       <li><b>Camilla:</b> déjala junto a la camioneta y úsala (E) para meterte abajo. Muévete con WASD o la palanca; Espacio (Saltar) para salir.</li>
       <li><b>Arranque:</b> súbete, gira la llave (K), jala el ahogador si está frío (H) y mantén Q para dar marcha.</li></ol>
