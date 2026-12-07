@@ -674,7 +674,7 @@ export const BusGame = {
     $('spd').textContent = Math.round(res.speed);
     $('gear').textContent = B.gearName;
     $('rpm').style.width = clamp(B.eng.rpm / 2500, 0, 1) * 100 + '%';
-    $('fuel').textContent = B.fluids.fuel.toFixed(0) + ' L';
+    $('fuel').textContent = B.fluids.fuel.toFixed(0) + ' L'; $('fuelLbl').textContent = 'DIÉSEL';
     $('temp').textContent = Math.round(B.eng.temp) + '°C';
     $('bat').textContent = s.bat ? Math.round(s.charge) + '%' : '—';
     const ind = ['<i>AUTOBÚS</i>'];

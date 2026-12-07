@@ -57,6 +57,7 @@ export class Touch {
         <button data-a="map">Mapa</button>
         <button data-a="phone">Llamadas</button>
         <button data-a="crank" class="crank" hidden>Marcha</button>
+        <button data-a="buse" class="buse" hidden>Usar</button>
       </div>
       <div class="tPad" data-m="foot">
         <button data-a="loosen">Aflojar</button>
@@ -103,6 +104,7 @@ export class Touch {
     this.togs = { crouch: R.querySelector('[data-a="crouch"]'), run: R.querySelector('[data-a="run"]') };
     this.runOn = false; this.crouchOn = false;
     this.crankBtn = R.querySelector('.tTop .crank');
+    this.buseBtn = R.querySelector('.tTop .buse');
     this.gas = false; this.brk = false; this.thr = 0; this.brkV = 0;
     const T = () => g.truck;
     const down = {
@@ -110,6 +112,12 @@ export class Touch {
       notes: () => g.toggleScreen('notes'),
       map: () => g.toggleScreen('mapScr'),
       use: () => g.interact(),
+      // manejando el autobús: usa el botón al que apuntas (puerta o clima), sin levantarte
+      buse: () => {
+        const tg = g.target;
+        if (tg && tg.kind === 'hit' && (tg.hit.key === 'busdoorbtn' || tg.hit.key === 'busac')) g.busHit(tg.hit);
+        else g.toast('Mira hacia el botón de la puerta o del clima (junto al volante) y toca Usar.');
+      },
       act: () => { I.lmb = true; g.useLeft(); },
       loosen: () => { I.rmb = true; g.useRight(); },
       drop: () => g.drop(),
@@ -270,6 +278,10 @@ export class Touch {
       this.crankBtn.hidden = !showCrank;
       if (!showCrank) { I.key = false; this.crankBtn.classList.remove('press'); }
     }
+    // "Usar" pequeño arriba: solo manejando el autobús; se ilumina al apuntar a un botón
+    const showUse = mode === 'bus';
+    if (this.buseBtn.hidden === showUse) this.buseBtn.hidden = !showUse;
+    if (showUse) { const tg = g.target, on = !!(tg && tg.kind === 'hit' && (tg.hit.key === 'busdoorbtn' || tg.hit.key === 'busac')); if (this.buseBtn.classList.contains('on') !== on) this.buseBtn.classList.toggle('on', on); }
     const J = this.joy, th = 0.32;
     I.fwd = J.y < -th; I.back = J.y > th; I.left = J.x < -th; I.right = J.x > th;
     // ejes analógicos con zona muerta y curva suave: poquito de palanca = poquito de giro

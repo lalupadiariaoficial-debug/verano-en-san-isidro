@@ -1899,7 +1899,7 @@ export class Game {
       $('spd').textContent = Math.round(res.speed);
       $('gear').textContent = Mo.reverse || (Mo.v < -0.5 && this.input.back) ? 'R' : Mo.running ? Mo.gear : '—';
       $('rpm').style.width = clamp(Mo.rpm / 9000, 0, 1) * 100 + '%';
-      $('fuel').textContent = Mo.fuel.toFixed(1) + ' L';
+      $('fuel').textContent = Mo.fuel.toFixed(1) + ' L'; $('fuelLbl').textContent = 'GASOLINA';
       $('temp').textContent = Mo.running ? 'OK' : '—';
       $('bat').textContent = 'OK';
       $('ind').innerHTML = '<i>MOTO</i>' + (Mo.running ? '<i class="on">MOTOR</i>' : '<i class="red">APAGADA</i>') + (Mo.lights ? '<i class="on">LUCES</i>' : '') + (Mo.fuel < 1.5 ? '<i class="red">RESERVA</i>' : '');
@@ -1910,7 +1910,7 @@ export class Game {
       $('spd').textContent = Math.round(res.speed);
       $('gear').textContent = T.gearName;
       $('rpm').style.width = clamp(T.eng.rpm / 5600, 0, 1) * 100 + '%';
-      $('fuel').textContent = T.fluids.fuel.toFixed(1) + ' L';
+      $('fuel').textContent = T.fluids.fuel.toFixed(1) + ' L'; $('fuelLbl').textContent = 'GASOLINA';
       $('temp').textContent = Math.round(T.eng.temp) + '°C';
       $('bat').textContent = s.bat ? Math.round(s.charge) + '%' : '—';
       const ind = [];
