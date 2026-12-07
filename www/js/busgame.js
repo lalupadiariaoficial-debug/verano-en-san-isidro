@@ -256,7 +256,7 @@ export const BusGame = {
         }
         return true;
       }
-      case 'busfuel': if (B.locked) { this.toast('El tapón del diésel tiene llave: abre el autobús primero.'); return true; } this.toast(`Diésel: ${B.fluids.fuel.toFixed(1)} / ${BUS_TANK} L. Cárgalo en la gasolinera o con el bidón (mantén clic).`); return true;
+      case 'busfuel': if (B.locked) { this.toast('El tapón del diésel tiene llave: abre el autobús primero.'); return true; } this.drainTankMenu('bus'); return true;
       case 'busoil': this.toast(`Aceite del autobús: ${B.fluids.oil.toFixed(1)} / ${BUS_OIL} L. Mantén clic con la botella de aceite.`); return true;
       case 'buscool': this.toast(`Anticongelante: ${B.fluids.coolant.toFixed(1)} / ${BUS_COOL} L. Mantén clic con el anticongelante.`); return true;
       case 'corralon': this.corralonMenu(); return true;
@@ -286,7 +286,7 @@ export const BusGame = {
     if (k === 'buslock') return B.locked ? '[E] Abrir la chapa con tu llave' : B.doorsOpen ? 'Chapa · primero cierra la puerta (válvula de abajo)' : '[E] Cerrar con llave';
     if (k === 'busblock') return B.blocks[tg.hit.data.i] ? '[E] Quitar el bloque' : '[E] Poner un bloque (para cambiar la llanta)';
     if (it && it.def.kind === 'fluid') {
-      if (k === 'busfuel' && it.def.fluid === 'fuel') return `[Mantén clic] Echar al tanque del autobús (${B.fluids.fuel.toFixed(0)} / ${BUS_TANK} L)`;
+      if (k === 'busfuel' && it.def.fluid === 'fuel') return `[Mantén clic] Echar ${this.fuelName(it.data.ft || 'gas')} al tanque del autobús (${B.fluids.fuel.toFixed(0)} / ${BUS_TANK} L)`;
       if (k === 'busoil' && it.def.fluid === 'oil') return `[Mantén clic] Echar aceite (${B.fluids.oil.toFixed(1)} / ${BUS_OIL} L)`;
       if (k === 'buscool' && it.def.fluid === 'coolant') return `[Mantén clic] Echar anticongelante (${B.fluids.coolant.toFixed(1)} / ${BUS_COOL} L)`;
     }

@@ -133,6 +133,8 @@ export class Moto {
     this.update(0.016, {}, false, null);
   }
   get running() { return this.on && this.fuel > 0; }
+  // fracción del tanque que es diésel (combustible equivocado)
+  get badFuel() { return this.fuel > 0.05 ? (this.wrong || 0) / this.fuel : 0; }
 
   toLocal(x, z) {
     const dx = x - this.pos.x, dz = z - this.pos.z;
@@ -223,8 +225,12 @@ export class Moto {
       const lo = (this.gear - 1) * 5.6;
       const target = Math.max(0, this.v) < 0.5 ? 1500 + thr * 3200 : 2200 + clamp((this.v - lo) / 5.6, 0, 1.2) * 5200 * (this.gear === 5 ? 0.85 : 1) + thr * 600;
       this.rpm += (target - this.rpm) * Math.min(1, dt * 6);
-      this.fuel = Math.max(0, this.fuel - (0.0005 + 0.0042 * thr) * dt);
+      const used = Math.min(this.fuel, (0.0005 + 0.0042 * thr) * dt);
+      if (this.wrong) this.wrong = Math.max(0, this.wrong - used * this.badFuel);
+      this.fuel -= used;
       if (this.fuel <= 0 && game) game.toast('La moto se quedó sin gasolina.');
+      const bf = this.badFuel;
+      if (bf > 0.03 && Math.random() < (bf > 0.12 ? 0.6 : 0.05) * dt) { this.on = false; game?.toast('La moto tosió y se apagó: le pusiste diésel. Hay que vaciar el tanque (te lo ofrece al subirte).'); }
     } else this.rpm = Math.max(0, this.rpm - 4000 * dt);
     const lit = this.lights && riding;
     this.headMat.emissiveIntensity = lit ? 3 : 0;
@@ -280,6 +286,6 @@ export class Moto {
     }
   }
 
-  serialize() { return { pos: this.pos.toArray(), yaw: this.yaw, fuel: this.fuel, lights: this.lights }; }
-  load(d) { this.fuel = d.fuel ?? 6; this.lights = !!d.lights; this.placeAt(d.pos[0], d.pos[2], d.yaw); }
+  serialize() { return { pos: this.pos.toArray(), yaw: this.yaw, fuel: this.fuel, wrong: this.wrong || 0, lights: this.lights }; }
+  load(d) { this.fuel = d.fuel ?? 6; this.wrong = d.wrong || 0; this.lights = !!d.lights; this.placeAt(d.pos[0], d.pos[2], d.yaw); }
 }

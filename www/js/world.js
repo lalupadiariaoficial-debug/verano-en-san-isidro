@@ -1135,7 +1135,10 @@ export class World {
       B.put(box(0.5, 0.4, 0.02), M.glass, s * 3, 1.3, 4.26);
       B.put(box(0.5, 0.4, 0.02), M.glass, s * 3, 1.3, 3.74);
       B.put(cyl(0.02, 0.02, 1.2, 4), M.rubber, s * 3 + 0.4, 0.9, 4.2);
-      this.hit(s * 3, 1.0, 4, 1.4, 2, 1.4, 'pump', 'Bomba de gasolina');
+      // izquierda: gasolina (Magna) · derecha: diésel
+      const dz = s > 0;
+      for (const f of [1, -1]) this.sign(s * 3, 1.76, 4 + f * 0.27, 0.68, 0.2, dz ? 'DIÉSEL' : 'MAGNA', dz ? '#1b1b1b' : '#1f7a3a', '#ffffff', f > 0 ? 0 : Math.PI);
+      this.hit(s * 3, 1.0, 4, 1.4, 2, 1.4, 'pump', dz ? 'Bomba de diésel' : 'Bomba de gasolina', { fuel: dz ? 'diesel' : 'gas' });
       this.spot('pump' + (s < 0 ? 'A' : 'B'), s * 3, 0.3, 4);
     }
     // store

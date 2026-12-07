@@ -38,7 +38,7 @@ const TIME_RATE = 1 / 3;
 // el remolque empieza al lado de la cochera, con la lanza hacia donde está la moto
 const TRAILER_POS = [-738.6, 702.5, Math.PI];
 const MOTO_POS = [-738, 690, Math.PI];
-const FUEL_PRICE = 24.5;
+const FUEL_PRICE = 24.5, DIESEL_PRICE = 26.3;
 const TALLER_JOBS = [
   { type: 'llantas', title: 'Cambiar las 4 llantas', slots: ['wFL', 'wFR', 'wRL', 'wRR'], part: 'llanta_auto', pay: 1300 },
   { type: 'bateria', title: 'Cambiar la batería', slots: ['bateria'], part: 'bateria', pay: 650 },
@@ -611,7 +611,7 @@ export class Game {
     } else $('held').textContent = '';
   }
   itemExtra(it) {
-    if (it.def.kind === 'fluid') return ` · ${it.data.l.toFixed(1)} L`;
+    if (it.def.kind === 'fluid') return it.def.fluid === 'fuel' ? (it.data.l > 0.05 ? ` · ${it.data.l.toFixed(1)} L de ${this.fuelName(it.data.ft || 'gas')}` : ' · vacío') : ` · ${it.data.l.toFixed(1)} L`;
     if (it.id === 'bateria') return ` · carga ${Math.round(it.data.charge)}%`;
     if (it.id === 'paquete') return ` · para ${it.data.destName}`;
     if (it.id === 'caja') return ` · ${it.data.contents.length} artículos`;
@@ -825,7 +825,7 @@ export class Game {
         if (T.wheelR(i) === 0) { this.toast('Primero instala y aprieta la llanta de esa esquina.'); return; }
         T.blocks[i] = false; T._snap = false; this.audio.thud(0.4); this.toast('Quitaste el bloque.'); return;
       }
-      case 'fuelcap': this.toast(`Gasolina: ${T.fluids.fuel.toFixed(1)} / 60 L. Sostén clic con el bidón para vaciarlo.`); return;
+      case 'fuelcap': this.drainTankMenu('truck'); return;
       case 'oilcap': this.toast(`Aceite: ${T.fluids.oil.toFixed(1)} / 4.5 L. Sostén clic con la botella de aceite.`); return;
       case 'coolcap': this.toast(`Anticongelante: ${T.fluids.coolant.toFixed(1)} / 6 L. Sostén clic con el anticongelante.`); return;
       case 'bed': this.drop(); return;
@@ -858,7 +858,7 @@ export class Game {
       case 'toilet': this.addMinutes(5); this.toast('Listo.'); return;
       case 'phone': this.openShop('refacciones', true); return;
       case 'shop': this.openShop(hit.data.shop, false); return;
-      case 'pump': this.openPump(); return;
+      case 'pump': this.openPump(hit.data.fuel || 'gas'); return;
       case 'bus': this.takeBus(hit.data.to); return;
       case 'paqueteria': this.paqueteria(); return;
       case 'lena': this.sellLena(); return;
@@ -878,6 +878,7 @@ export class Game {
     if (Mo.pos.distanceTo(this.truck.pos) < 1.6) { this.toast('La moto está atorada junto a la camioneta.'); return; }
     this.riding = true;
     this.player.pitch = -0.14; this.player.yaw = 0;
+    if (Mo.badFuel > 0.03) { this.riding = false; this.drainTankMenu('moto'); return; }
     Mo.on = Mo.fuel > 0;
     this.audio.click();
     if (Mo.fuel <= 0) this.toast('La moto no tiene gasolina. Trae un bidón y sostén clic sobre el tanque.');
@@ -1041,23 +1042,51 @@ export class Game {
     }
   }
 
-  openPump() {
+  // ---------- combustible: gasolina (camioneta y moto) o diésel (autobús) ----------
+  fuelName(ft) { return ft === 'diesel' ? 'diésel' : 'gasolina'; }
+  canFuel(it) { return it.data.l > 0.05 ? it.data.ft || 'gas' : null; } // qué trae el bidón (null = vacío)
+  // echa l litros de combustible ft a un tanque; si no es el del motor, se cuenta como combustible equivocado
+  addFuel(obj, key, engine, l, ft) { obj[key] += l; if (ft !== engine) obj.wrong = (obj.wrong || 0) + l; }
+  // vaciar el tanque (cuando le echaste el combustible equivocado)
+  drainTankMenu(which) {
+    const T = this.truck, B = this.bus, Mo = this.moto;
+    const o = which === 'bus' ? B.fluids : which === 'moto' ? Mo : T.fluids, key = which === 'moto' ? 'fuel' : 'fuel';
+    const eng = which === 'bus' ? 'diesel' : 'gas', other = eng === 'diesel' ? 'gas' : 'diesel';
+    const name = which === 'bus' ? 'del autobús' : which === 'moto' ? 'de la moto' : 'de la camioneta';
+    const bad = o[key] > 0.05 ? (o.wrong || 0) / o[key] : 0;
+    const mins = which === 'bus' ? 40 : which === 'moto' ? 10 : 20;
+    const msg = bad > 0.03
+      ? `<p>El tanque ${name} tiene <b>${o[key].toFixed(1)} L</b> y el <b>${Math.round(bad * 100)}%</b> es ${this.fuelName(other)}. Así el motor falla o no arranca.</p><p>Hay que vaciarlo todo (se tira el combustible) y volver a llenarlo con ${this.fuelName(eng)}. Tardas unos ${mins} minutos.</p>`
+      : `<p>El tanque ${name} tiene <b>${o[key].toFixed(1)} L</b> de ${this.fuelName(eng)}. Está bien, no hace falta vaciarlo.</p>`;
+    this.modal(`Tanque ${name}`, msg, [
+      { label: 'Vaciar el tanque', primary: bad > 0.03, disabled: o[key] < 0.05 || (which === 'bus' ? B.eng.running : which === 'truck' ? T.eng.running : Mo.running), fn: () => {
+        this.fade(() => { o[key] = 0; o.wrong = 0; this.addMinutes(mins); this.toast(`Vaciaste el tanque ${name}. Ahora llénalo con ${this.fuelName(eng)}.`); });
+      } },
+      { label: 'Cerrar' },
+    ]);
+  }
+  openPump(ft = 'gas') {
     const st = this.state, T = this.truck;
+    const price = ft === 'diesel' ? DIESEL_PRICE : FUEL_PRICE;
     const near = T.pos.distanceTo(this.player.pos) < 9;
     const Mo = this.moto, nearM = Mo.pos.distanceTo(this.player.pos) < 9;
     const can = st.held && st.held.id === 'bidon' ? st.held : null;
+    const warn = (eng) => (eng !== ft ? ` <span style="color:#e0563f">⚠ usa ${this.fuelName(eng)}</span>` : '');
     // a dónde se puede echar y cuánto le cabe
     const targets = [];
-    if (near) targets.push({ id: 'truck', name: 'Camioneta', cur: T.fluids.fuel, cap: 60 });
-    if (nearM) targets.push({ id: 'moto', name: 'Moto', cur: Mo.fuel, cap: MOTO_TANK });
+    if (near) targets.push({ id: 'truck', name: 'Camioneta' + warn('gas'), cur: T.fluids.fuel, cap: 60 });
+    if (nearM) targets.push({ id: 'moto', name: 'Moto' + warn('gas'), cur: Mo.fuel, cap: MOTO_TANK });
     if (can) targets.push({ id: 'can', name: 'Bidón', cur: can.data.l, cap: can.def.cap });
     const Bu = this.bus;
-    if (st.bus?.owned && !Bu.locked && Bu.pos.distanceTo(this.player.pos) < 15) targets.unshift({ id: 'bus', name: 'Autobús (diésel)', cur: Bu.fluids.fuel, cap: 200 });
-    const title = 'Bomba de gasolina · Magna $' + FUEL_PRICE.toFixed(2) + '/L';
+    if (st.bus?.owned && !Bu.locked && Bu.pos.distanceTo(this.player.pos) < 15) targets.unshift({ id: 'bus', name: 'Autobús' + warn('diesel'), cur: Bu.fluids.fuel, cap: 200 });
+    const title = ft === 'diesel' ? `Bomba de diésel · $${price.toFixed(2)}/L` : `Bomba de gasolina · Magna $${price.toFixed(2)}/L`;
     if (!targets.length) { this.modal(title, '<p>Acerca la camioneta, la moto o el autobús a la bomba, o trae un bidón en la mano.</p>', [{ label: 'Cerrar' }]); return; }
+    // ordena: primero lo que sí usa este combustible
+    const engOf = { truck: 'gas', moto: 'gas', bus: 'diesel', can: ft };
+    targets.sort((a2, b2) => (engOf[a2.id] === ft ? 0 : 1) - (engOf[b2.id] === ft ? 0 : 1));
     let sel = targets[0], liters = 0;
     const free = () => Math.max(0, sel.cap - sel.cur);
-    const maxL = () => Math.max(0, Math.min(free(), Math.floor((st.money / FUEL_PRICE) * 10) / 10));
+    const maxL = () => Math.max(0, Math.min(free(), Math.floor((st.money / price) * 10) / 10));
     const html = `<div class="pump">
       <div class="pumpTargets">${targets.map((t, i) => `<button data-t="${t.id}" class="${i ? '' : 'on'}">${t.name}<br><small>${t.cur.toFixed(1)} / ${t.cap} L</small></button>`).join('')}</div>
       <div class="pumpRead"><b id="pumpL">0.0 L</b> · <b id="pumpC">$0.00</b></div>
@@ -1065,22 +1094,26 @@ export class Game {
       <div class="pumpQuick"><button data-l="5">5 L</button><button data-l="10">10 L</button><button data-m="100">$100</button><button data-m="200">$200</button><button data-m="500">$500</button><button data-full="1">Lleno</button></div>
       <p style="opacity:.75;font-size:13px;margin:6px 0 0">Tienes ${fmtMoney(st.money)}.</p></div>`;
     const doBuy = () => {
+      if (sel.id === 'can' && this.canFuel(can) && this.canFuel(can) !== ft) { this.toast(`El bidón trae ${this.fuelName(this.canFuel(can))}. Vacíalo antes de echarle ${this.fuelName(ft)}.`); return true; }
       const l = Math.min(liters, maxL());
       if (l <= 0.05) { this.toast(free() <= 0.05 ? 'Ya está lleno.' : 'Escoge cuántos litros quieres.'); return true; }
-      const cost = l * FUEL_PRICE;
+      const cost = l * price;
       st.money -= cost; this.audio.cash();
-      if (sel.id === 'bus') Bu.fluids.fuel += l;
-      else if (sel.id === 'truck') T.fluids.fuel += l; else if (sel.id === 'moto') Mo.fuel += l; else { can.data.l += l; this.updateHeld(); }
-      this.toast(`Cargaste ${l.toFixed(1)} L por ${fmtMoney(cost)}.`);
+      if (sel.id === 'bus') this.addFuel(Bu.fluids, 'fuel', 'diesel', l, ft);
+      else if (sel.id === 'truck') this.addFuel(T.fluids, 'fuel', 'gas', l, ft);
+      else if (sel.id === 'moto') this.addFuel(Mo, 'fuel', 'gas', l, ft);
+      else { can.data.l += l; can.data.ft = ft; this.updateHeld(); }
+      const bad = sel.id !== 'can' && engOf[sel.id] !== ft;
+      this.toast(bad ? `Cargaste ${l.toFixed(1)} L de ${this.fuelName(ft)}... ¡pero ese motor es de ${this.fuelName(engOf[sel.id])}!` : `Cargaste ${l.toFixed(1)} L de ${this.fuelName(ft)} por ${fmtMoney(cost)}.`);
       this.addMinutes(3);
     };
-    this.modal(title, html, [{ label: 'Cancelar' }, { label: 'Cargar gasolina', primary: true, fn: doBuy }]);
+    this.modal(title, html, [{ label: 'Cancelar' }, { label: ft === 'diesel' ? 'Cargar diésel' : 'Cargar gasolina', primary: true, fn: doBuy }]);
     const body = $('mBody'), range = $('pumpRange');
     const show = () => {
       liters = Math.min(liters, maxL());
       range.max = String(Math.max(0.5, maxL())); range.value = String(liters);
       $('pumpL').textContent = liters.toFixed(1) + ' L';
-      $('pumpC').textContent = fmtMoney(liters * FUEL_PRICE);
+      $('pumpC').textContent = fmtMoney(liters * price);
     };
     range.oninput = () => { liters = +range.value; show(); };
     body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => {
@@ -1090,7 +1123,7 @@ export class Game {
     }));
     body.querySelectorAll('.pumpQuick button').forEach((b) => (b.onclick = () => {
       if (b.dataset.l) liters = +b.dataset.l;
-      else if (b.dataset.m) liters = Math.floor((+b.dataset.m / FUEL_PRICE) * 10) / 10;
+      else if (b.dataset.m) liters = Math.floor((+b.dataset.m / price) * 10) / 10;
       else liters = maxL();
       show();
     }));
@@ -1769,9 +1802,19 @@ export class Game {
       const m = map[tg.hit.key];
       if (m && m[0] === it.def.fluid && it.data.l > 0) {
         const r = Math.min(it.data.l, (m[0] === 'fuel' ? 2 : 0.6) * dt, m[1] - m[2][m[0]]);
-        if (r > 0) { it.data.l -= r; m[2][m[0]] += r; pouring = true; $('held').textContent = it.def.name + this.itemExtra(it); }
+        if (r > 0) {
+          if (m[0] === 'fuel') {
+            const eng = tg.hit.key === 'busfuel' ? 'diesel' : 'gas', ft = it.data.ft || 'gas';
+            this.addFuel(m[2], 'fuel', eng, r, ft);
+            if (ft !== eng && !this._wrongWarn) { this._wrongWarn = true; this.toast(`¡Ojo! Ese bidón trae ${this.fuelName(ft)} y este motor es de ${this.fuelName(eng)}.`); }
+          } else m[2][m[0]] += r;
+          it.data.l -= r; pouring = true;
+          if (it.data.l <= 0.01) { it.data.l = 0; delete it.data.ft; }
+          $('held').textContent = it.def.name + this.itemExtra(it);
+        }
       }
     }
+    if (!pouring) this._wrongWarn = false;
     this.audio.pour(pouring);
   }
 
@@ -1807,7 +1850,7 @@ export class Game {
     } else if (tg.kind === 'hit') {
       const k = tg.hit.key;
       if (k.startsWith('bus') && k !== 'bus') txt = this.busPrompt(tg, it);
-      else if (k === 'moto' && it && it.def.fluid === 'fuel') txt = `[Mantén clic] Echar gasolina a la moto (${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L)`;
+      else if (k === 'moto' && it && it.def.fluid === 'fuel') txt = `[Mantén clic] Echar ${this.fuelName(it.data.ft || 'gas')} a la moto (${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L)`;
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
@@ -2066,7 +2109,8 @@ export class Game {
       <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>
       <li><b>Motor:</b> abre la tapa trasera (E). Empaque → culata diésel (8 tornillos) → 4 inyectores y el turbo encima. Filtro de diésel, marcha y batería a los lados.</li>
       <li><b>Enfriamiento y clima:</b> radiador a la izquierda, mangueras, alternador y compresor del clima abajo, luego la banda serpentina. El equipo de clima va arriba del motor.</li>
-      <li><b>Líquidos:</b> 8 L de aceite (tapón amarillo del bloque), 10 L de anticongelante (tapón del radiador) y diésel en la gasolinera (tanque del lado izquierdo).</li>
+      <li><b>Líquidos:</b> 8 L de aceite (tapón amarillo del bloque), 10 L de anticongelante (tapón del radiador) y diésel en la bomba de la derecha de la gasolinera (tanque del lado izquierdo).</li>
+      <li><b>¡No le eches gasolina!</b> Con gasolina en el tanque el diésel falla o no arranca (y la camioneta y la moto, igual con diésel). Para arreglarlo, E en el tapón del tanque → Vaciar el tanque.</li>
       <li><b>Llantas:</b> 4 llantas de 6 birlos. Con el bloque puesto se pueden quitar y poner; quita los bloques para manejar.</li>
       <li><b>Tapa del frente:</b> se abre como cofre (E). Adentro van la <b>válvula neumática de la puerta</b> (sin ella no abre ni el botón ni la palanca de afuera) y la <b>caja de fusibles</b> (sin ella no hay luces, clima ni botones).</li>
       <li><b>Válvula y chapa de afuera:</b> junto a la puerta, adelante. La palanca roja abre y cierra la puerta sin subirte; con la puerta cerrada, la chapa lo cierra con llave. Si lo dejas abierto lejos de tu casa, en la madrugada le pueden sacar diésel.</li>

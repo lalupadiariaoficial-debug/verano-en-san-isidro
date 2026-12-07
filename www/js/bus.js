@@ -348,7 +348,7 @@ export class Bus {
     this.hits.push(hitbox(Bd, -1.35, 1.04, 4.8, 0.1, 0.12, 0.2, 'busvalve', 'Válvula de la puerta'));
     this.hits.push(hitbox(Bd, -1.35, 1.22, 4.8, 0.1, 0.1, 0.2, 'buslock', 'Chapa del autobús'));
     this.hits.push(this.hatchHit);
-    this.hits.push(hitbox(Bd, 1.3, 0.9, -1.8, 0.12, 0.25, 0.25, 'busfuel', 'Tanque de diésel'));
+    this.hits.push(hitbox(Bd, 1.3, 0.9, -1.8, 0.12, 0.25, 0.25, 'busfuel', 'Tanque de diésel (ver / vaciar)'));
     const cap = new THREE.Mesh(cyl(0.07, 0.07, 0.03, 12), M.metalDark); cap.position.set(1.285, 0.9, -1.8); cap.rotation.z = Math.PI / 2; Bd.add(cap);
     this.hits.push(hitbox(Bd, -0.15, 1.12, -4.52, 0.14, 0.12, 0.1, 'busoil', 'Tapón de aceite del motor'));
     const oc = new THREE.Mesh(cyl(0.035, 0.035, 0.04, 10), M.yellow); oc.position.set(-0.15, 1.12, -4.49); oc.rotation.x = Math.PI / 2; Bd.add(oc);
@@ -373,6 +373,8 @@ export class Bus {
     this.comfort = s?.item ? s.item.def.comfort || 1 : 0.6;
   }
   wheelR(i) { const s = this.host.slots.find((q) => q.wheel === i); return s.item ? s.item.def.radius || R : 0; }
+  // fracción del tanque que es gasolina (combustible equivocado)
+  badFuel() { const F = this.fluids; return F.fuel > 0.1 ? (F.wrong || 0) / F.fuel : 0; }
   supported(i) { return this.blocks[i] || (this.jackCorner === i && this.jackH > 0.3); }
   get speed() { return this.vel.length(); }
   get gearName() { return GEARS[this.eng.gear] + (GEARS[this.eng.gear] === 'D' ? this.eng.auto : ''); }
@@ -430,10 +432,11 @@ export class Bus {
         game.audio?.crank(true);
         if (e.crank > 0.8) {
           e.crank = 0;
-          const fuelOk = st.fuelSys && this.fluids.fuel > 0.1;
+          const bad = this.badFuel();
+          const fuelOk = st.fuelSys && this.fluids.fuel > 0.1 && bad < 0.12;
           if (st.inj >= 2 && fuelOk && st.compress) {
             if (Math.random() < 0.6) { e.running = true; e.rpm = 800; game.audio?.crank(false); game.toast(st.inj < 4 ? 'Arrancó el diésel... pero cascabelea, le falta un inyector.' : '¡Arrancó el autobús!'); }
-          } else if (!fuelOk) warn('bnofuel', 'Gira pero no arranca: no le llega diésel (tanque o filtro de diésel).', 4);
+          } else if (!fuelOk) warn('bnofuel', bad >= 0.12 && st.fuelSys && this.fluids.fuel > 0.1 ? 'Gira pero no arranca: le echaste gasolina al diésel. Vacía el tanque (E en el tapón del tanque).' : 'Gira pero no arranca: no le llega diésel (tanque o filtro de diésel).', 4);
           else if (st.inj < 2) warn('bnoinj', 'Gira pero no arranca: faltan inyectores.', 4);
           else warn('bnocomp', 'Gira pero no arranca: no tiene compresión (culata/empaque).', 4);
         }
@@ -442,6 +445,7 @@ export class Bus {
       let stall = null;
       if (!this.ignition) stall = '';
       else if (this.fluids.fuel <= 0) stall = 'Se acabó el diésel.';
+      else if (this.badFuel() > 0.03 && Math.random() < (this.badFuel() >= 0.12 ? 0.5 : 0.04) * dt) stall = 'El motor cascabeleó y se apagó: le echaste gasolina. Vacía el tanque (E en el tapón del tanque).';
       else if (!st.fuelSys) stall = 'El motor se apagó: falla en el filtro de diésel.';
       else if (st.inj < 2) stall = 'El motor se apagó: fallan los inyectores.';
       else if (!st.compress) stall = e.seized ? '¡El motor del autobús se desbieló!' : 'El motor se apagó: perdió compresión.';
@@ -465,7 +469,9 @@ export class Bus {
         else bat.data.charge = Math.max(0, bat.data.charge - (cabinOn ? 0.25 : 0.08) * dt);
       }
       if (!H.ok('b_banda') || !H.ok('b_alternador')) warn('bcharge', 'Foco de la batería prendido: el autobús no está cargando (alternador o banda).', 30);
-      this.fluids.fuel = Math.max(0, this.fluids.fuel - (0.002 + 0.02 * throttle * (e.rpm / 2400)) * dt);
+      const used = Math.min(this.fluids.fuel, (0.002 + 0.02 * throttle * (e.rpm / 2400)) * dt);
+      if (this.fluids.wrong) this.fluids.wrong = Math.max(0, this.fluids.wrong - used * this.badFuel());
+      this.fluids.fuel -= used;
     }
     if (!e.running) e.temp += (24 - e.temp) * 0.004 * dt;
   }

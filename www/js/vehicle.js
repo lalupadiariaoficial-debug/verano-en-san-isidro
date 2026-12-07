@@ -177,7 +177,7 @@ export class Truck {
     // zonas grandes: no deben tapar las piezas y tornillos que quedan detrás (radiador, mangueras...)
     [...this.frontHits, this.frontBackHit].forEach((h) => (h.userData.hit.low = true));
     this.hits.push(...this.frontHits, this.frontBackHit);
-    this.hits.push(hitbox(B, 0.96, 1.0, -1.0, 0.12, 0.2, 0.2, 'fuelcap', 'Tanque de gasolina'));
+    this.hits.push(hitbox(B, 0.96, 1.0, -1.0, 0.12, 0.2, 0.2, 'fuelcap', 'Tanque de gasolina (ver / vaciar)'));
     mk(B, cyl(0.05, 0.05, 0.03, 12), M.metalDark, 0.93, 1.0, -1.0, 0, 0, Math.PI / 2);
     this.oilHit = hitbox(B, 0.08, 1.35, 1.77, 0.12, 0.08, 0.12, 'oilcap', 'Tapón de aceite');
     this.coolHit = hitbox(B, 0.2, 1.24, 2.31, 0.12, 0.1, 0.12, 'coolcap', 'Tapón del radiador');
@@ -304,13 +304,14 @@ export class Truck {
         game.audio?.crank(true);
         if (e.crank > 0.7) {
           e.crank = 0;
-          const fuelOk = st.fuelSys && this.fluids.fuel > 0.05;
+          const bad = this.badFuel();
+          const fuelOk = st.fuelSys && this.fluids.fuel > 0.05 && bad < 0.12;
           if (st.spark >= 2 && fuelOk && st.compress) {
             const cold = e.temp < 45;
             const p = cold ? (e.choke ? 0.6 : 0.15) : e.choke ? 0.3 : 0.75;
             if (Math.random() < p) { e.running = true; e.rpm = 1200; game.audio?.crank(false); game.toast(st.spark < 4 ? 'Arrancó... pero tiembla, le falla un cilindro.' : '¡Arrancó!'); }
           } else {
-            if (!fuelOk) warn('nofuel', 'Gira pero no arranca: no le llega gasolina.', 4);
+            if (!fuelOk) warn('nofuel', bad >= 0.12 && st.fuelSys && this.fluids.fuel > 0.05 ? 'Gira pero no arranca: el tanque tiene diésel. Vacía el tanque (E en el tapón de la gasolina).' : 'Gira pero no arranca: no le llega gasolina.', 4);
             else if (st.spark < 2) warn('nospark', 'Gira pero no arranca: no hay chispa (bujías, cables, distribuidor).', 4);
             else warn('nocomp', 'Gira pero no arranca: no tiene compresión (culata/empaque).', 4);
           }
@@ -322,6 +323,7 @@ export class Truck {
       let stall = null;
       if (!this.ignition) stall = '';
       else if (this.fluids.fuel <= 0) stall = 'Se acabó la gasolina.';
+      else if (this.badFuel() > 0.03 && Math.random() < (this.badFuel() >= 0.12 ? 0.5 : 0.04) * dt) stall = 'El motor tosió y se apagó: le echaste diésel. Vacía el tanque (E en el tapón de la gasolina).';
       else if (!st.fuelSys) stall = 'El motor se apagó: falla en el sistema de gasolina.';
       else if (st.spark < 2) stall = 'El motor se apagó: no hay chispa.';
       else if (!st.compress) stall = e.seized ? '¡El motor se desbieló!' : 'El motor se apagó: perdió compresión.';
@@ -348,7 +350,9 @@ export class Truck {
         else bat.data.charge = Math.max(0, bat.data.charge - (this.lights ? 0.3 : 0.08) * dt);
       }
       if (!H.ok('banda') || !H.ok('alternador')) warn('charge', 'Se prendió el foco de la batería: no está cargando.', 30);
-      this.fluids.fuel = Math.max(0, this.fluids.fuel - (0.0006 + 0.012 * throttle * (e.rpm / 5000)) * dt);
+      const used = Math.min(this.fluids.fuel, (0.0006 + 0.012 * throttle * (e.rpm / 5000)) * dt);
+      if (this.fluids.wrong) this.fluids.wrong = Math.max(0, this.fluids.wrong - used * this.badFuel());
+      this.fluids.fuel -= used;
     }
     if (!e.running) e.temp += (24 - e.temp) * 0.004 * dt;
   }
@@ -566,6 +570,8 @@ export class Truck {
   shiftUp() { if (this.eng.gear < GEARS.length - 1) { this.eng.gear++; this.eng.shift = 0.3; } }
   shiftDown() { if (this.eng.gear > 0) { if (GEARS[this.eng.gear - 1] === 'R' && Math.abs(this.vel.length()) > 1.5) return; this.eng.gear--; this.eng.shift = 0.3; } }
   get gearName() { return GEARS[this.eng.gear]; }
+  // fracción del tanque que es diésel (combustible equivocado)
+  badFuel() { const F = this.fluids; return F.fuel > 0.05 ? (F.wrong || 0) / F.fuel : 0; }
 
   serialize() {
     return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
