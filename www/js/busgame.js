@@ -188,6 +188,27 @@ export const BusGame = {
     this.toast(`🎁 Te dejaron ${want.length} piezas del autobús junto a él (del lado del chofer), valen ${fmtMoney(total)}.`);
   },
 
+  // regalo único (2): batería, caja de fusibles y el aceite y anticongelante que le faltan
+  busGiftFluids() {
+    const st = this.state, B = this.bus, H = B.host, F = B.fluids;
+    st.busGift2 = true;
+    const want = [];
+    if (!H.slot('bateria').item) want.push('bateria');
+    if (!H.slot('b_fusibles').item) want.push('b_fusibles');
+    for (let k = Math.ceil(Math.max(0, BUS_OIL - (F.oil || 0)) / 4 - 0.01); k > 0; k--) want.push('aceite');
+    for (let k = Math.ceil(Math.max(0, BUS_COOL - (F.coolant || 0)) / 5 - 0.01); k > 0; k--) want.push('anticongelante');
+    if (!want.length) return;
+    // en otra fila, un poco más afuera que el primer regalo (lado del chofer)
+    want.forEach((id, i) => {
+      const it = this.items.create(id), w = B.toWorld(3.7, 3.2 - i * 0.7);
+      this.items.placeWorld(it, w.x, this.world.groundAt(w.x, w.z, B.pos.y + 1), w.z, B.yaw);
+    });
+    const n = (id) => want.filter((x) => x === id).length, L = [];
+    if (n('bateria')) L.push('la batería'); if (n('b_fusibles')) L.push('la caja de fusibles');
+    if (n('aceite')) L.push(`${n('aceite')} de aceite`); if (n('anticongelante')) L.push(`${n('anticongelante')} de anticongelante`);
+    this.toast(`🎁 Te dejaron junto al autobús (lado del chofer): ${L.join(', ')}. ¡Para que lo pruebes!`);
+  },
+
   // ---------------- botones ----------------
   busDoors() {
     const B = this.bus, s = B.engineStatus();

@@ -195,7 +195,7 @@ export class Game {
       money: 3200, minutes: 9 * 60 + 30, needs: { hunger: 80, thirst: 75, energy: 85, health: 100 },
       tools: { wrench: false, axe: false }, equip: 'hands', hasKeys: false,
       flags: {}, deliveries: [], septic: [], septicOffer: null, orders: [], taller: null, logs: 18, logsDay: 1, held: null,
-      homeLights: { ...HOME_LIGHTS }, bus: this.busNewState(), busGift1: true,
+      homeLights: { ...HOME_LIGHTS }, bus: this.busNewState(), busGift1: true, busGift2: true,
     };
     this.busAbandoned();
     this.truck.placeAt(S.truckStart.x, S.truckStart.z, Math.PI);
@@ -1662,6 +1662,7 @@ export class Game {
     this.cullParts();
     this.updateBusCalls();
     if (st.bus?.owned && !st.busGift1) this.busGiftParts();
+    if (st.bus?.owned && !st.busGift2) this.busGiftFluids();
     this.updateTrip(dt);
     // vehicle
     const res = T.update(dt, this.input, this.driving, this);
