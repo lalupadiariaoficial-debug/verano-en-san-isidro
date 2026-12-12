@@ -7,7 +7,7 @@ import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
 import { Trailer, BED as TBED } from './trailer.js';
-import { Bus } from './bus.js';
+import { Bus, BUS_OIL, BUS_COOL, BUS_TANK } from './bus.js';
 import { BusGame, BUS_SHOP } from './busgame.js';
 import { Touch } from './touch.js';
 import { NightLights } from './lights.js';
@@ -18,7 +18,8 @@ import { clamp, lerp, smooth, fmtMoney, fmtTime } from './util.js';
 
 // focos de la casa al empezar: adentro prendidos, afuera apagados
 const HOME_LIGHTS = { house: true, garage: true, porch: false, garageOut: false, yard: false, busShed: false };
-const SAVE_KEY = 'verano_sanisidro_v1';
+const SAVE_KEY = 'verano_sanisidro_v1'; // guardado viejo (una sola partida): se pasa a "Mis partidas"
+const SAVES_KEY = 'verano_partidas_v1', SLOT_PREFIX = 'verano_partida_';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -230,7 +231,7 @@ export class Game {
     put('tapon', 'table', 0.3, 0.1);
     put('gato', 'garageFloorL', -0.2, -1.6, 0.3);
     put('camilla', 'garageFloorL', 0.15, -0.3, 0.1);
-    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true;
+    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true;
     put('hacha', 'chop', 0, 0, 0.5);
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
     this.player.yaw = S.playerStart.ry + Math.PI; this.player.pitch = 0;
@@ -253,12 +254,105 @@ export class Game {
       v: 1, st: { ...st, held: st.held ? st.held.uid : null }, player: { p: pp, yaw: this.player.yaw, driving: this.driving },
       truck: this.truck.serialize(), moto: this.moto.serialize(), trailer: this.trailer.serialize(), bus: this.bus.serialize(), items: this.items.serialize(),
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); if (!silent) this.toast('Partida guardada.'); } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
+    try {
+      const idx = this.savesIndex();
+      if (!idx.cur || !idx.list.some((p) => p.id === idx.cur)) this.newSlot(idx);
+      localStorage.setItem(SLOT_PREFIX + idx.cur, JSON.stringify(d));
+      const meta = idx.list.find((p) => p.id === idx.cur);
+      Object.assign(meta, { day: Math.floor(st.minutes / 1440) + 1, money: Math.round(st.money), bus: !!st.bus?.owned, updated: Date.now() });
+      this.writeSaves(idx);
+      if (!silent) this.toast('Partida guardada.');
+    } catch (e) { this.toast('No se pudo guardar en este navegador.'); }
   }
-  hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+  // ---------- mis partidas: varias partidas guardadas, una es la actual ----------
+  savesIndex() {
+    let idx = null;
+    try { idx = JSON.parse(localStorage.getItem(SAVES_KEY)); } catch (e) { /* nada */ }
+    if (!idx || !Array.isArray(idx.list)) {
+      idx = { list: [], cur: null, n: 0 };
+      // la partida de antes (guardado único) se vuelve "Partida 1", sin borrar el guardado viejo
+      try {
+        const old = localStorage.getItem(SAVE_KEY);
+        if (old) {
+          const d = JSON.parse(old), id = 'p1';
+          localStorage.setItem(SLOT_PREFIX + id, old);
+          idx.list.push({ id, name: 'Partida 1', day: Math.floor((d.st?.minutes || 0) / 1440) + 1, money: Math.round(d.st?.money || 0), bus: !!d.st?.bus?.owned, updated: Date.now() });
+          idx.cur = id; idx.n = 1;
+        }
+        localStorage.setItem(SAVES_KEY, JSON.stringify(idx));
+      } catch (e) { /* nada */ }
+    }
+    return idx;
+  }
+  writeSaves(idx) { try { localStorage.setItem(SAVES_KEY, JSON.stringify(idx)); } catch (e) { /* nada */ } }
+  newSlot(idx = this.savesIndex()) {
+    idx.n = (idx.n || idx.list.length) + 1;
+    const id = 'p' + Date.now().toString(36);
+    idx.list.push({ id, name: 'Partida ' + idx.n, day: 1, money: 0, updated: Date.now() });
+    idx.cur = id; this.writeSaves(idx);
+    return id;
+  }
+  hasSave() { try { const idx = this.savesIndex(); return !!(idx.cur && localStorage.getItem(SLOT_PREFIX + idx.cur)); } catch (e) { return false; } }
+  // pantalla de "Mis partidas" (desde el inicio o desde la pausa)
+  savesMenu() {
+    const idx = this.savesIndex(), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const list = [...idx.list].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const when = (t) => { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }); };
+    const rows = list.length ? list.map((p) => `<div class="pRow${p.id === idx.cur ? ' cur' : ''}" data-id="${p.id}">
+        <div class="pInfo"><b class="pName">${esc(p.name)}</b>${p.id === idx.cur ? ' <span class="pTag">actual</span>' : ''}<br><small>Día ${p.day || 1} · ${fmtMoney(p.money || 0)}${p.bus ? ' · con autobús' : ''} · ${when(p.updated)}</small></div>
+        <div class="pBtns"><button data-p="play" class="primary">Jugar</button><button data-p="ren">Nombre</button><button data-p="del">Borrar</button></div>
+      </div>`).join('') : '<p>Todavía no tienes partidas guardadas.</p>';
+    const inGame = this.started;
+    this.modal('Mis partidas', `<p style="opacity:.8;margin-top:0">Cada partida se guarda por separado: empezar una nueva no borra las demás.${inGame ? ' Tu partida actual se guarda antes de cambiar.' : ''}</p><div class="pList">${rows}</div>`, [
+      { label: 'Nueva partida', fn: () => { this.playSlot(null); return true; } },
+      { label: 'Cerrar' },
+    ]);
+    $('mBody').querySelectorAll('.pRow').forEach((row) => {
+      const id = row.dataset.id, p = idx.list.find((q) => q.id === id);
+      row.querySelector('[data-p=play]').onclick = () => this.playSlot(id);
+      row.querySelector('[data-p=ren]').onclick = () => {
+        const info = row.querySelector('.pInfo');
+        info.innerHTML = `<input class="pInput" maxlength="28" value="${esc(p.name)}"> <button data-p="ok" class="primary">OK</button>`;
+        const inp = info.querySelector('input'); inp.focus(); inp.select();
+        const ok = () => { const v = inp.value.trim(); if (v) { p.name = v; this.writeSaves(idx); } this.savesMenu(); };
+        info.querySelector('[data-p=ok]').onclick = ok;
+        inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); };
+      };
+      row.querySelector('[data-p=del]').onclick = () => {
+        this.modal('Borrar partida', `<p>¿Seguro que quieres borrar <b>${esc(p.name)}</b> (día ${p.day || 1}, ${fmtMoney(p.money || 0)})? No se puede recuperar.</p>`, [
+          { label: 'No, regresar', fn: () => { this.savesMenu(); return true; } },
+          { label: 'Sí, borrarla', fn: () => {
+            idx.list = idx.list.filter((q) => q.id !== id);
+            try { localStorage.removeItem(SLOT_PREFIX + id); } catch (e) { /* nada */ }
+            if (idx.cur === id) { idx.cur = inGame ? null : (idx.list.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0]?.id || null); }
+            this.writeSaves(idx);
+            if (!inGame) $('btnContinue').disabled = !this.hasSave();
+            this.savesMenu(); return true;
+          } },
+        ]);
+      };
+    });
+  }
+  // jugar una partida (id) o empezar una nueva (null) sin borrar ninguna otra
+  playSlot(id) {
+    if (this.started) {
+      if (id === this.savesIndex().cur) { this.closeScreens(); return; }
+      this.save(true);
+      const idx = this.savesIndex();
+      if (id) idx.cur = id; else this.newSlot(idx);
+      this.writeSaves(idx);
+      // recarga limpia y entra directo a la partida elegida
+      try { sessionStorage.setItem('verano_autocontinue', id ? '1' : 'new'); } catch (e) { /* nada */ }
+      this.fade(() => location.reload());
+      return;
+    }
+    const idx = this.savesIndex();
+    if (id) { idx.cur = id; this.writeSaves(idx); this.closeScreens(); this.start(true); }
+    else { this.newSlot(idx); this.closeScreens(); this.start(false); }
+  }
   load() {
     let d;
-    try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
+    try { const idx = this.savesIndex(); if (!idx.cur) return false; d = JSON.parse(localStorage.getItem(SLOT_PREFIX + idx.cur)); } catch (e) { return false; }
     if (!d) return false;
     for (const it of [...this.items.all.values()]) this.items.destroy(it);
     for (const s of this.truck.host.slots) s.item = null;
@@ -311,8 +405,49 @@ export class Game {
         setTimeout(() => this.toast('Hay una camilla de mecánico en la cochera: cárgala con E y acuéstate en ella con clic para meterte abajo de la camioneta o del autobús.'), 2600);
       }
     }
+    if (!fl.readyAll1) { fl.readyAll1 = true; this.makeAllReady(); }
     this.toast('Partida cargada.');
     return true;
+  }
+  // solo una vez, en partidas que ya existían: autobús comprado y armado, y la camioneta armada
+  makeAllReady() {
+    const st = this.state, T = this.truck, B = this.bus;
+    const fill = (host, map, skip = []) => {
+      for (const s of host.slots) {
+        if (skip.includes(s.id)) continue;
+        if (!s.item) {
+          // primero usa la pieza suelta que ya tenías (en la cochera, en la caja...); si no hay, una nueva
+          let it = [...this.items.all.values()].find((i) => i.loc.t === 'world' && i.def.kind === s.kind && (i.cond ?? 100) >= 50);
+          if (!it) it = this.items.create(map[s.kind] || s.kind);
+          host.install(s, it);
+        }
+        s.item.bolts.fill(BOLT_MAX); updateBoltVisual(s.item);
+        if (s.item.id === 'bateria') s.item.data.charge = 100;
+      }
+    };
+    // camioneta
+    fill(T.host, { susp: 'susp_serie' }, ['tanque', 'faros']);
+    if (T.frontOff) T.setFront(false);
+    T.blocks = [false, false, false, false]; T._snap = true;
+    Object.assign(T.fluids, { oil: 4.5, coolant: 6, fuel: 60, wrong: 0 });
+    Object.assign(T.eng, { gasket: 100, block: 100, seized: false, temp: 22 });
+    // autobús
+    const bs = st.bus;
+    if (!bs.owned) {
+      bs.owned = true; bs.nextCall = st.minutes + 30;
+      const S = this.world.spots.busShed; B.placeAt(S.x, S.z, Math.PI);
+    }
+    st.busGift1 = true; st.busGift2 = true;
+    fill(B.host, { b_susp: 'b_susp_serie' });
+    B.blocks = [false, false, false, false]; B._snap = true; B.jackCorner = -1;
+    Object.assign(B.fluids, { oil: BUS_OIL, coolant: BUS_COOL, fuel: BUS_TANK, wrong: 0 });
+    Object.assign(B.eng, { block: 100, seized: false });
+    B.locked = false; B.host.hoodOpen = false; B.host.frontOpen = false;
+    // si el gato estaba puesto en alguno, queda en el piso
+    for (const it of this.items.all.values()) if (it.id === 'gato' && it.data.on) { it.data.on = false; it.data.h = 0; }
+    T.jackCorner = -1; T.jackH = 0; B.jackH = 0;
+    this.save(true);
+    setTimeout(() => this.toast('🎁 Actualización: tu camioneta ya está armada y el autobús es tuyo, armado y con todo lleno, en el tejabán.'), 1800);
   }
 
   // ------------------------------------------------------------------ input
@@ -1642,7 +1777,13 @@ export class Game {
   // ------------------------------------------------------------------ update loop
   start(load) {
     this.started = true;
-    if (!(load && this.load())) this.newGame();
+    if (!(load && this.load())) {
+      // una partida nueva va en su propio lugar: nunca encima de otra
+      const idx = this.savesIndex();
+      if (idx.cur && localStorage.getItem(SLOT_PREFIX + idx.cur)) this.newSlot(idx);
+      this.newGame();
+      this.save(true);
+    }
     this.refreshJobHits();
     $('start').hidden = true;
     $('hud').hidden = false;
@@ -2029,7 +2170,7 @@ export class Game {
     document.getElementById('fade').classList.add('on');
     const msg = document.getElementById('recoverMsg');
     if (msg) msg.hidden = false;
-    try { if (playing) sessionStorage.setItem('verano_autocontinue', '1'); } catch (e) { /* nada */ }
+    try { if (playing) sessionStorage.setItem('verano_autocontinue', 'gfx'); } catch (e) { /* nada */ }
     setTimeout(() => location.reload(), 900);
   }
   resize() {

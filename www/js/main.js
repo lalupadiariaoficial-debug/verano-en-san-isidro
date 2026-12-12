@@ -17,12 +17,16 @@ async function boot() {
   $('btnContinue').disabled = !game.hasSave();
   checkUpdate();
   // continuar solo después de recuperar los gráficos
-  let auto = false;
-  try { auto = sessionStorage.getItem('verano_autocontinue') === '1'; sessionStorage.removeItem('verano_autocontinue'); } catch (e) { /* nada */ }
-  if (auto && game.hasSave()) { game.start(true); game.toast('Se recuperaron los gráficos. Tu partida continúa donde estabas.'); }
+  let auto = null;
+  try { auto = sessionStorage.getItem('verano_autocontinue'); sessionStorage.removeItem('verano_autocontinue'); } catch (e) { /* nada */ }
+  if (auto === 'new') game.start(false);
+  else if (auto === '1' && game.hasSave()) game.start(true);
+  else if (auto === 'gfx' && game.hasSave()) { game.start(true); game.toast('Se recuperaron los gráficos. Tu partida continúa donde estabas.'); }
   if (window.AndroidApp) { $('btnUpdPause').hidden = false; $('btnUpdPause').onclick = () => { game.save(); checkUpdate(true, 'updBoxPause'); }; }
   $('btnNew').onclick = () => game.start(false);
   $('btnContinue').onclick = () => game.start(true);
+  $('btnSaves').onclick = () => game.savesMenu();
+  $('btnSavesPause').onclick = () => game.savesMenu();
   $('btnResume').onclick = () => { game.resume(); game.lock(); };
   $('btnSave').onclick = () => game.save();
   $('btnTow').onclick = () => { game.resume(); game.towMenu(); };

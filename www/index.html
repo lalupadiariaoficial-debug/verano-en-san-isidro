@@ -72,6 +72,13 @@ button:disabled{opacity:.4;cursor:default}
 #start p.lead{max-width:56ch;font-size:18px;opacity:.9;margin:14px 0 22px}
 #updBox,#updBoxPause{margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:16px}#updBox small,#updBoxPause small{opacity:.75}
 #menuBtns{display:flex;gap:10px;flex-wrap:wrap}
+.pList{display:grid;gap:8px;max-height:52vh;overflow:auto}
+.pRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.pRow.cur{border-color:#e07a4a;background:rgba(194,86,42,.14)}
+.pRow small{opacity:.75}.pName{font-size:18px}
+.pTag{font-size:12px;background:#c2562a;border-radius:4px;padding:1px 6px;margin-left:4px}
+.pBtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.pBtns button{padding:6px 10px;font-size:14px}
+.pInput{font:600 16px "Barlow Condensed",sans-serif;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:#0f1215;color:#fff;width:min(200px,40vw)}
 #loading{width:min(420px,80vw)}
 #loadTrack{height:6px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
 #loadBar{display:block;height:100%;width:0;background:var(--terra);transition:width .3s}
@@ -235,7 +242,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <p class="lead">Llegas a la casa de campo de tu abuelo en un pueblo de la sierra. Su vieja pickup está desarmada en la cochera. Encuentra las piezas, atorníllalas una por una, consigue lo que falta y sal a trabajar por el valle.</p>
     <div id="loading"><div id="loadTrack"><i id="loadBar"></i></div><div id="loadText">Cargando motor gráfico...</div></div>
     <div id="updBox" hidden></div>
-    <div id="menuBtns" hidden><button id="btnNew" class="primary">Nueva partida</button><button id="btnContinue">Continuar partida</button></div>
+    <div id="menuBtns" hidden><button id="btnNew" class="primary">Nueva partida</button><button id="btnContinue">Continuar partida</button><button id="btnSaves">Mis partidas</button></div>
     <p class="touchHint">En teléfono: arrastra en la mitad izquierda para caminar o manejar, y en la derecha para mirar. Los botones de la derecha cambian si vas a pie, en la camioneta o en la moto.</p>
     <div class="keys">
       <span><kbd>WASD</kbd>caminar · <kbd>Shift</kbd>correr</span>
@@ -255,6 +262,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <h2>Pausa</h2>
     <button id="btnResume" class="primary">Continuar</button>
     <button id="btnSave">Guardar partida</button>
+    <button id="btnSavesPause">Mis partidas</button>
     <button id="btnTow">Grúa: traer vehículos o ir a tu casa</button>
     <button id="btnUnstick">Desatorarme (si no te puedes mover)</button>
     <button id="btnQuality">Gráficos: alto</button>
