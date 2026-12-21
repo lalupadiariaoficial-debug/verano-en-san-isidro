@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { World, HALF, N, CELL, LAKE } from './world.js';
 import { initMaterials, M, box, cyl } from './batch.js';
-import { DEFS, BOLT_MAX, ghostFor, updateBoltVisual } from './parts.js';
+import { DEFS, BOLT_MAX, ghostFor, updateBoltVisual, itemKg } from './parts.js';
+export const TRAILER_MAX = 120, BED_MAX = 600;
 import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
@@ -750,7 +751,7 @@ export class Game {
       m.position.set(0, 0, 0); m.rotation.set(0.2, -0.5, 0); m.scale.setScalar(sc);
       this.heldHolder.add(m);
       updateBoltVisual(it);
-      $('held').textContent = it.def.name + this.itemExtra(it);
+      $('held').textContent = it.def.name + this.itemExtra(it) + (itemKg(it) >= 1 ? ` · ${Math.round(itemKg(it))} kg` : '');
     } else $('held').textContent = '';
   }
   itemExtra(it) {
@@ -760,6 +761,15 @@ export class Game {
     if (it.id === 'caja') return ` · ${it.data.contents.length} artículos`;
     if (it.cond < 50) return ' · gastada';
     return '';
+  }
+
+  cargoKg(t) { let s = 0; for (const it of this.items.all.values()) if (it.loc.t === t) s += itemKg(it); return s; }
+  cargoChip(kg, max) { return kg > 0.5 ? `<i class="${kg > max * 0.8 ? 'amb' : ''}">CARGA ${Math.round(kg)}/${max} kg</i>` : ''; }
+  fitsCargo(it, t) {
+    const max = t === 'trailer' ? TRAILER_MAX : BED_MAX, now = this.cargoKg(t), kg = itemKg(it);
+    if (now + kg <= max) return true;
+    this.toast(`${t === 'trailer' ? 'El remolque' : 'La caja de la camioneta'} ya no aguanta eso: lleva ${Math.round(now)} kg de ${max} kg y esto pesa ${Math.round(kg)} kg.`);
+    return false;
   }
 
   drop() {
@@ -775,16 +785,18 @@ export class Game {
     // caja del remolque
     const Tr = this.trailer, tl = Tr.toLocal(p.x, p.z);
     if (Math.abs(tl.x) < TBED.x && tl.z > TBED.z0 && tl.z < TBED.z1 && p.y > Tr.pos.y + 0.25 && p.y < Tr.pos.y + 1.6 && !this.inVehicle) {
+      if (!this.fitsCargo(it, 'trailer')) return;
       this.items.placeTrailer(it, Tr, tl.x, tl.z, Math.random() * 0.4);
-      st.held = null; this.updateHeld(); this.audio.thud(0.2);
+      st.held = null; this._loadT = 0; this.updateHeld(); this.audio.thud(0.2);
       return;
     }
     // truck bed
     const T = this.truck;
     const l = T.toLocal(p.x, p.z);
     if (Math.abs(l.x) < 0.78 && l.z < -0.45 && l.z > -2.4 && p.y > T.pos.y + 0.6 && !this.driving) {
+      if (!this.fitsCargo(it, 'bed')) return;
       this.items.placeBed(it, T, l.x, l.z, Math.random() * 0.4);
-      st.held = null; this.updateHeld(); this.audio.thud(0.2);
+      st.held = null; this._loadT = 0; this.updateHeld(); this.audio.thud(0.2);
       return;
     }
     let x = p.x, z = p.z;
@@ -1838,6 +1850,13 @@ export class Game {
     if (!this.riding) for (const lz of [0.5, -0.5]) { const q = Mo.toWorld(0, lz); dyn.push({ x: q.x, z: q.z, r: 0.42, moto: true }); }
     this.dynamicObstacles = dyn;
     this.bus.circles(dyn);
+    this._loadT = (this._loadT || 0) - dt;
+    if (this._loadT <= 0) {
+      this._loadT = 0.4;
+      this.bedKg = this.cargoKg('bed'); this.trailerKg = this.cargoKg('trailer');
+      T.carga = this.bedKg;
+      Mo.carga = this.trailer.hitch === 'moto' ? 35 + this.trailerKg : 0;
+    }
     const mres = Mo.update(dt, this.input, this.riding, this);
     this.updateTrailer(dt);
     const bres = this.bus.update(dt, this.input, this.busMode === 'drive', this);
@@ -1959,7 +1978,7 @@ export class Game {
           } else m[2][m[0]] += r;
           it.data.l -= r; pouring = true;
           if (it.data.l <= 0.01) { it.data.l = 0; delete it.data.ft; }
-          $('held').textContent = it.def.name + this.itemExtra(it);
+          $('held').textContent = it.def.name + this.itemExtra(it) + (itemKg(it) >= 1 ? ` · ${Math.round(itemKg(it))} kg` : '');
         }
       }
     }
@@ -2052,7 +2071,7 @@ export class Game {
       $('fuel').textContent = Mo.fuel.toFixed(1) + ' L'; $('fuelLbl').textContent = 'GASOLINA';
       $('temp').textContent = Mo.running ? 'OK' : '—';
       $('bat').textContent = 'OK';
-      $('ind').innerHTML = '<i>MOTO</i>' + (Mo.running ? '<i class="on">MOTOR</i>' : '<i class="red">APAGADA</i>') + (Mo.lights ? '<i class="on">LUCES</i>' : '') + (Mo.fuel < 1.5 ? '<i class="red">RESERVA</i>' : '');
+      $('ind').innerHTML = '<i>MOTO</i>' + (Mo.running ? '<i class="on">MOTOR</i>' : '<i class="red">APAGADA</i>') + (Mo.lights ? '<i class="on">LUCES</i>' : '') + (Mo.fuel < 1.5 ? '<i class="red">RESERVA</i>' : '') + (this.trailer.hitch === 'moto' ? `<i class="${(this.trailerKg || 0) > TRAILER_MAX * 0.8 ? 'amb' : ''}">CARGA ${Math.round(this.trailerKg || 0)}/${TRAILER_MAX} kg</i>` : '');
     } else if (this.busMode === 'drive') {
       this.busHUD(res);
     } else if (this.driving) {
@@ -2072,6 +2091,7 @@ export class Game {
       if (T.ignition && T.eng.temp > 105) ind.push('<i class="red">TEMP</i>');
       if (T.ignition && !(T.host.ok('alternador') && T.host.ok('banda') && T.eng.running)) ind.push('<i class="red">BAT</i>');
       if (T.host.has('tanque')) ind.push(`<i>TANQUE ${Math.round(T.tank)}%</i>`);
+      const cc = this.cargoChip(this.bedKg || 0, BED_MAX); if (cc) ind.push(cc);
       $('ind').innerHTML = ind.join('');
     }
   }
@@ -2088,7 +2108,10 @@ export class Game {
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(dir);
     this.envSky.material.uniforms.sunPosition.value.copy(dir);
-    const center = this.camera.position;
+    // la sombra se concentra adelante de la cámara (lo de atrás no se ve)
+    const cp = this.camera.position, fw = this._shF || (this._shF = new THREE.Vector3());
+    this.camera.getWorldDirection(fw); fw.y = 0; if (fw.lengthSq() < 1e-4) fw.set(0, 0, -1); fw.normalize();
+    const center = (this._shC || (this._shC = new THREE.Vector3())).copy(cp).addScaledVector(fw, 30);
     const sunOn = e > -0.02;
     const ld = sunOn ? dir : new THREE.Vector3(-dir.x, -dir.y, -dir.z);
     this.sun.position.set(center.x + ld.x * 200, center.y + ld.y * 200, center.z + ld.z * 200);
@@ -2103,8 +2126,8 @@ export class Game {
     const fc = fogNight.clone().lerp(fogDay, dayF).lerp(fogDusk, duskF * 0.55);
     this.scene.fog.color.copy(fc);
     this.starMat.opacity = smooth(0.0, -0.2, e);
-    this.stars.position.copy(center);
-    this.sky.position.copy(center);
+    this.stars.position.copy(cp);
+    this.sky.position.copy(cp);
     const lamps = this.night || h > 19.2 || h < 6.8;
     M.lampOn.emissiveIntensity = lamps ? 5 : 0;
     const dark = lamps ? Math.max(0.35, 1 - dayF) : 0;

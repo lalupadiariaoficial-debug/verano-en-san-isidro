@@ -172,10 +172,12 @@ export class Moto {
     const grass = surf === 0 || surf === 1;
     const v = this.v;
     // empuje del motor (cae con la velocidad)
-    const vr = Math.max(0, v) / VMAX;
-    let a = thr * 4.2 * Math.max(0, 1 - vr * vr);
+    // el remolque cargado le quita fuerza, velocidad y freno (moto + piloto ~ 200 kg)
+    const lf = 200 / (200 + (this.carga || 0));
+    const vr = Math.max(0, v) / (VMAX * (0.7 + 0.3 * lf));
+    let a = thr * 4.2 * lf * Math.max(0, 1 - vr * vr);
     // freno, rodadura y aire
-    if (brake && Math.abs(v) > 0.2) a -= Math.sign(v) * 8.5 * Math.min(1, brake);
+    if (brake && Math.abs(v) > 0.2) a -= Math.sign(v) * 8.5 * (0.55 + 0.45 * lf) * Math.min(1, brake);
     a -= Math.sign(v) * (grass ? 0.55 : 0.15) * (Math.abs(v) > 0.05 ? 1 : 0);
     a -= 0.0012 * v * Math.abs(v);
     // pendiente

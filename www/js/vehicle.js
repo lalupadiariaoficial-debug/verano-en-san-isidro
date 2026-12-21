@@ -393,7 +393,9 @@ export class Truck {
     const surf = W.surfaceAt(this.pos.x, this.pos.z);
     const tt = this.host.slot('wFL').item?.def.offroad;
     const grass = surf === 0 || surf === 1;
-    const mass = 1750 + (this.tank || 0) * 12;
+    const mass = 1750 + (this.tank || 0) * 12 + (this.carga || 0);
+    // con carga la suspensión se hunde (más atrás, donde va la caja)
+    const sag = Math.min(1.2, (this.carga || 0) / 600) * 0.07;
     let F = 0;
     // engine/gear
     const gear = GEARS[e.gear];
@@ -459,6 +461,7 @@ export class Truck {
       if (this.blocks[i]) hh = g;
       else { const r = this.wheelR(i); hh = r ? g + (r - 0.38) : g - 0.24; }
       // el gato empuja esa esquina hacia arriba
+      if (!this.blocks[i]) hh -= (i < 2 ? 0.3 : 1.6) * sag;
       if (i === this.jackCorner) hh = Math.max(hh, g - 0.2 + this.jackH);
       return hh;
     });
@@ -488,7 +491,7 @@ export class Truck {
       const right = s.wheel % 2 === 1;
       const steer = s.wheel < 2 ? this.steer : 0;
       m.rotation.set(right ? -this.spin : this.spin, (right ? Math.PI : 0) + steer, 0);
-      m.position.y = s.item.def.radius || 0.38;
+      m.position.y = (s.item.def.radius || 0.38) + (s.wheel < 2 ? 0.3 : 1.6) * sag;
     }
     this.wheelPivot.rotation.z = -this.steer * 2.5;
     // lights

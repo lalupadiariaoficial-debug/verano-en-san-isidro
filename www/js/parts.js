@@ -496,3 +496,24 @@ export function updateBoltVisual(item) {
     h.visible = item.loc.t === 'slot';
   });
 }
+
+// ---------- peso (kg) para el límite de carga del remolque y la camioneta ----------
+const KG = {
+  tronco: 70, lena: 12, paquete: 6, gato: 28, camilla: 9, hacha: 2, llaves: 0.1,
+  bateria: 16, llanta: 14, llanta_tt: 16, llanta_auto: 12, culata: 22, tapa: 3, empaque: 0.5,
+  radiador: 7, alternador: 6, marcha: 7, tanque: 14, susp_serie: 18, susp_alta: 20, escape: 9, escape_mult: 8, escape_dep: 9,
+  faros: 4, carb: 3, carb_doble: 4, admision: 4, bomba_agua: 3, bomba_gas: 1, distribuidor: 2,
+  b_culata: 70, b_empaque: 1.5, b_turbo: 15, b_turbo_dep: 17, b_radiador: 25, b_alternador: 14, b_compresor: 18, b_marcha: 14,
+  b_clima: 35, b_clima_pro: 45, b_llanta: 55, b_llanta_dep: 60, b_susp_serie: 40, b_susp_aire: 45, b_puerta: 30, b_asientos: 120,
+  b_fusibles: 3, b_filtro_diesel: 1.5, b_inyector: 2, b_valv_puerta: 2,
+};
+export function itemKg(it) {
+  const id = it.id, d = it.data || {};
+  if (id === 'bidon') return 3 + (d.l || 0) * 0.75;
+  if (id === 'aceite') return 0.3 + (d.l || 0) * 0.9;
+  if (id === 'anticongelante') return 0.3 + (d.l || 0) * 1.1;
+  if (id === 'caja') return 3 + (d.contents || []).reduce((s, c) => s + itemKg({ id: c.id, data: c.data || DEFS[c.id]?.data || {} }), 0);
+  if (KG[id] !== undefined) return KG[id];
+  const s = DEFS[id]?.size || [0.2, 0.2, 0.2];
+  return Math.min(40, Math.max(0.2, s[0] * s[1] * s[2] * 300));
+}

@@ -135,10 +135,28 @@ export class Batcher {
   }
   // world-space point from local
   pt(x, y, z) { return new THREE.Vector3(x, y, z).applyMatrix4(this.base); }
-  build(parent, cast = true, recv = true) {
-    for (const [mat, list] of this.g) {
+  // cell > 0: se parte en trozos de cell × cell metros para que la cámara descarte lo que no ve
+  build(parent, cast = true, recv = true, cell = 0) {
+    const made = [];
+    for (const [mat, all] of this.g) {
+      const groups = new Map();
+      if (cell > 0) {
+        for (const g of all) {
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          const c = g.boundingSphere.center, k = Math.floor(c.x / cell) * 10007 + Math.floor(c.z / cell);
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(g);
+        }
+      } else groups.set(0, all);
+      for (const list of groups.values()) { const m = this.buildOne(parent, mat, list, cast, recv); if (m) made.push(m); }
+    }
+    this.g.clear();
+    return made;
+  }
+  buildOne(parent, mat, list, cast, recv) {
+    {
       const merged = mergeGeometries(list, false);
-      if (!merged) continue;
+      if (!merged) return;
       merged.computeBoundingSphere();
       const m = new THREE.Mesh(merged, mat);
       m.castShadow = cast && !mat.transparent;
@@ -147,7 +165,7 @@ export class Batcher {
       m.updateMatrix();
       parent.add(m);
       for (const g of list) g.dispose();
+      return m;
     }
-    this.g.clear();
   }
 }

@@ -7,6 +7,7 @@ import { buildSignposts } from './signs.js';
 
 export const HALF = 1200, CELL = 5, N = (HALF * 2) / CELL + 1;
 export const LAKE = { x: 620, z: 760, r: 185 };
+const DOCK_ANG = Math.atan2(505 - 620, 548 - 760);
 
 const ROAD_DEFS = [
   { name: 'Carretera Federal 45', type: 2, w: 7.5, closed: true, pts: [[-950, -150], [-700, -330], [-380, -400], [-50, -300], [300, -205], [620, -280], [900, -380], [990, -60], [960, 250], [780, 400], [420, 360], [120, 430], [-180, 500], [-480, 430], [-800, 345], [-980, 80]] },
@@ -65,8 +66,17 @@ export class World {
   }
   raw(x, z) {
     let h = this.base(x, z);
-    const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
+    // hacia el muelle el lago hace una ensenada, para que el muelle quede sobre el agua
+    const ld0 = Math.hypot(x - LAKE.x, z - LAKE.z);
+    let da = Math.atan2(x - LAKE.x, z - LAKE.z) - DOCK_ANG; da = Math.atan2(Math.sin(da), Math.cos(da));
+    const ld = ld0 - 40 * Math.exp(-(da * da) / 0.012);
     if (ld < LAKE.r + 130) h = lerp(h, this.lakeFloor, smooth(LAKE.r + 130, LAKE.r - 70, ld));
+    // la orilla siempre queda arriba del agua: así el lago tiene forma y no "inunda" de más ni se corta
+    if (this.waterY !== undefined && ld > LAKE.r - 20 && ld < LAKE.r + 420) {
+      const minH = this.waterY + 0.5 + clamp((ld - LAKE.r - 15) * 0.035, 0, 5);
+      const w = smooth(LAKE.r - 20, LAKE.r + 20, ld) * smooth(LAKE.r + 420, LAKE.r + 230, ld);
+      if (h < minH) h = lerp(h, minH, w);
+    }
     return h;
   }
   zoned(x, z) {
@@ -219,6 +229,7 @@ export class World {
       }
       r.pts.forEach((p, i) => (p.h = hs[i]));
     }
+    this.matchRoadHeights();
     // stamp
     const DD = new Float32Array(N * N).fill(1e9);
     for (const r of this.roads) {
@@ -242,6 +253,42 @@ export class World {
       }
     }
     for (let c = 0; c < N * N; c++) if (W[c] > 0) H[c] = lerp(H[c], RH[c], W[c]);
+  }
+
+  // las desviaciones empatan con la altura del camino del que salen (sin lomas en el entronque)
+  // y un camino que entra a un patio (planta, rancho...) llega a la altura del patio (no lo entierra)
+  matchRoadHeights() {
+    const order = [...this.roads].sort((a, b) => (b.type === 2) - (a.type === 2) || (b.type === 3) - (a.type === 3));
+    const nearestH = (x, z, skip) => {
+      let best = null, bd = 14;
+      for (const o of this.roads) {
+        if (o === skip) continue;
+        for (const q of o.pts) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = q.h; } }
+      }
+      return best;
+    };
+    for (const r of order) {
+      if (r.closed || r.pts.length < 2) continue;
+      const n = r.pts.length, cum = new Float32Array(n);
+      for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].z - r.pts[i - 1].z);
+      const total = cum[n - 1];
+      for (const end of [0, n - 1]) {
+        const e = r.pts[end], ph = nearestH(e.x, e.z, r);
+        if (ph === null) continue;
+        const span = Math.min(70, total * 0.45);
+        for (let i = 0; i < n; i++) {
+          const d = end === 0 ? cum[i] : total - cum[i];
+          if (d > span) continue;
+          r.pts[i].h = lerp(r.pts[i].h, ph, smooth(span, 6, d));
+        }
+      }
+    }
+    for (const r of this.roads)
+      for (const p of r.pts)
+        for (const zn of this.zones) {
+          const d = Math.hypot(p.x - zn.x, p.z - zn.z);
+          if (d < zn.r + zn.f + 25) p.h = lerp(p.h, zn.h, smooth(zn.r + zn.f + 25, zn.r * 0.5, d));
+        }
   }
 
   buildTerrain() {
@@ -376,11 +423,12 @@ export class World {
   }
 
   buildWater() {
-    const g = new THREE.CircleGeometry(LAKE.r + 160, 64);
+    const g = new THREE.CircleGeometry(LAKE.r + 150, 96);
     g.rotateX(-Math.PI / 2);
     const t = T.water.normal;
     t.repeat.set(30, 30);
-    this.waterMat = new THREE.MeshStandardMaterial({ color: '#2a4a50', roughness: 0.06, metalness: 0.2, normalMap: t, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, opacity: 0.9 });
+    // menos reflejo del cielo: de lejos se ve azul-verde (antes se veía blanco y parecía tierra)
+    this.waterMat = new THREE.MeshStandardMaterial({ color: '#24576a', roughness: 0.14, metalness: 0.05, envMapIntensity: 0.55, normalMap: t, normalScale: new THREE.Vector2(0.3, 0.3), transparent: true, opacity: 0.93 });
     const w = new THREE.Mesh(g, this.waterMat);
     w.position.set(LAKE.x, this.waterY, LAKE.z);
     w.receiveShadow = true;
@@ -646,7 +694,7 @@ export class World {
     // al final y sin usar el azar del mapa (así no cambia nada de lo que ya existía)
     this.buildBusShed();
     this.buildCorralon();
-    this.B.build(this.group);
+    (this.farChunks || (this.farChunks = [])).push(...this.B.build(this.group, true, true, 300));
   }
 
   // ---------------- TOWN ----------------
@@ -1215,11 +1263,15 @@ export class World {
   }
 
   buildDock() {
-    const B = this.B, y = this.zDock.h;
+    const B = this.B;
     const dx = LAKE.x - 505, dz = LAKE.z - 548, L = Math.hypot(dx, dz);
     const ang = Math.atan2(dx, dz);
+    // el muelle empieza en la orilla y entra al agua (busca dónde empieza el agua)
+    let t0 = 0;
+    for (let t = 0; t < 80; t += 0.5) { if (this.heightAt(505 + dx / L * t, 548 + dz / L * t) < this.waterY + 0.3) { t0 = t; break; } }
+    const bx = 505 + dx / L * (t0 - 8), bz = 548 + dz / L * (t0 - 8), y = this.waterY + 0.05;
     this._ry = ang;
-    B.setBase(505, y, 548, ang);
+    B.setBase(bx, y, bz, ang);
     for (let i = 0; i < 12; i++) B.put(box(2.2, 0.08, 1, 1), M.wood, 0, 0.5, 6 + i * 1.02);
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) B.put(cyl(0.08, 0.08, 3, 6), M.woodDark, s * 1.0, -0.8, 6 + i * 2.2);
     const a = B.pt(-1.1, 0.5, 5.5), b = B.pt(1.1, 0.5, 18.3);
@@ -1300,8 +1352,8 @@ export class World {
     } else if (type === 'oak' || type === 'laurel') {
       add(new THREE.CylinderGeometry(0.035, 0.06, 0.55, 6), '#5d4a38', T4(0, 0.27, 0));
       const col = type === 'laurel' ? '#6a9a48' : '#7a9a4a';
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
+      for (let i = 0; i < (lo ? 3 : 5); i++) {
+        const a = (i / (lo ? 3 : 5)) * Math.PI * 2;
         add(jitter(new THREE.IcosahedronGeometry(0.22, DT), 0.12), col, T4(Math.cos(a) * 0.15, 0.62 + (i % 2) * 0.1, Math.sin(a) * 0.15));
       }
       add(jitter(new THREE.IcosahedronGeometry(0.26, DT), 0.12), col, T4(0, 0.8, 0));
@@ -1313,12 +1365,13 @@ export class World {
       }
     } else if (type === 'nopal') {
       const pads = [[0, 0.3, 0, 0], [0.18, 0.62, 0, 0.5], [-0.15, 0.6, 0.05, -0.4], [0.05, 0.9, 0, 0.1], [0.3, 0.85, 0.03, 0.9]];
-      for (const [x, y, z, rz] of pads) add(new THREE.SphereGeometry(0.17, 8, 6), '#4f7a3a', T4(x, y, z, 1, 1.35, 0.25, Math.random(), 0, rz));
+      for (const [x, y, z, rz] of (lo ? pads.slice(0, 3) : pads)) add(new THREE.SphereGeometry(0.17, lo ? 5 : 8, lo ? 3 : 6), '#4f7a3a', T4(x, y, z, 1, 1.35, 0.25, Math.random(), 0, rz));
     } else if (type === 'organ') {
-      for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.06, 0.07, 1 - i * 0.1, 8), '#3f6a3a', T4((i - 2) * 0.1, (1 - i * 0.1) / 2, (i % 2) * 0.08));
+      for (let i = 0; i < (lo ? 3 : 5); i++) add(new THREE.CylinderGeometry(0.06, 0.07, 1 - i * 0.1, lo ? 5 : 8), '#3f6a3a', T4((i - 2) * 0.1, (1 - i * 0.1) / 2, (i % 2) * 0.08));
     } else if (type === 'agave') {
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2, tilt = 0.7 + (i % 3) * 0.2;
+      const na = lo ? 7 : 14;
+      for (let i = 0; i < na; i++) {
+        const a = (i / na) * Math.PI * 2, tilt = 0.7 + (i % 3) * 0.2;
         add(new THREE.ConeGeometry(0.06, 0.8, 4), '#6f9a92', T4(Math.cos(a) * 0.18, 0.3, Math.sin(a) * 0.18, 1, 1, 0.35, -a + Math.PI / 2, 0, -tilt).premultiply(new THREE.Matrix4()));
       }
     } else if (type === 'bush') {
@@ -1327,7 +1380,7 @@ export class World {
       add(jitter(new THREE.DodecahedronGeometry(0.5, 0), 0.4), '#7a7468', T4(0, 0.15, 0, 1, 0.6, 1));
     } else if (type === 'corn') {
       add(new THREE.CylinderGeometry(0.012, 0.018, 1, 4), '#7a8a3a', T4(0, 0.5, 0));
-      for (let i = 0; i < 4; i++) add(new THREE.PlaneGeometry(0.06, 0.55), '#6e8a34', T4(0, 0.35 + i * 0.15, 0, 1, 1, 1, i * 1.7, 0.6, 0));
+      for (let i = 0; i < (lo ? 2 : 4); i++) add(new THREE.PlaneGeometry(0.06, 0.55), '#6e8a34', T4(0, 0.35 + i * 0.15, 0, 1, 1, 1, i * 1.7, 0.6, 0));
       add(new THREE.ConeGeometry(0.03, 0.18, 4), '#c8a050', T4(0, 1.05, 0));
     }
     return mergeGeometries(parts, false);
@@ -1387,10 +1440,12 @@ export class World {
       types.corn.list.push({ x, z, y: this.heightAt(x, z), s: 1.7 + R() * 0.6, r: R() * 6 });
     }
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: T.leaf.map, normalMap: T.leaf.normal });
-    const CH = 8, cs = (HALF * 2) / CH;
+    const CH = 16, cs = (HALF * 2) / CH;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const color = new THREE.Color();
     this.vegMeshes = [];
+    // plantas chicas: de lejos ni se distinguen, no se dibujan
+    const SMALL = new Set(['agave', 'corn', 'nopal', 'organ', 'rock', 'bush']);
     for (const [type, info] of Object.entries(types)) {
       if (!info.list.length) continue;
       const geo = this.vegGeo(type), geoLo = this.vegGeo(type, true);
@@ -1423,7 +1478,7 @@ export class World {
         }
         const cx = (Math.floor(key / 100) + 0.5) * cs - HALF, cz = ((key % 100) + 0.5) * cs - HALF;
         pair[1].castShadow = false; // el detalle bajo está lejos: su sombra ni se ve
-        this.vegMeshes.push({ hi: pair[0], lo: pair[1], x: cx, z: cz, cast: info.cast });
+        this.vegMeshes.push({ hi: pair[0], lo: pair[1], x: cx, z: cz, cast: info.cast, small: SMALL.has(type) });
       }
     }
   }
@@ -1476,7 +1531,7 @@ export class World {
         n++;
       }
     }
-    B.build(this.group);
+    (this.farChunks || (this.farChunks = [])).push(...B.build(this.group, true, true, 300));
     this.roadLamps = n;
   }
 
@@ -1589,11 +1644,17 @@ export class World {
   update(dt, t, px, pz) {
     this.updateGrass(px, pz);
     if (this.vegMeshes) {
-      const lo = this.vegHi === false, nearR = lo ? 230 : 340, farR = lo ? 950 : 1e9;
+      // (trozos de 150 m: lo que queda atrás o fuera de la vista lo descarta la cámara)
+      const lo = this.vegHi === false, nearR = lo ? 170 : 250, farR = lo ? 950 : 1700, smallR = lo ? 380 : 520;
       for (const v of this.vegMeshes) {
         const d = Math.hypot(v.x - px, v.z - pz), near = d < nearR;
-        v.hi.visible = near; v.lo.visible = !near && d < farR;
+        v.hi.visible = near; v.lo.visible = !near && d < (v.small ? smallR : farR);
       }
+    }
+    // construcciones muy lejanas: con la neblina ya no se ven
+    if (this.farChunks) {
+      const far = this.vegHi === false ? 900 : 1300;
+      for (const m of this.farChunks) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(c.center.x - px, c.center.z - pz) - c.radius < far; }
     }
     if (this.waterMat) { this.waterMat.normalMap.offset.x = t * 0.004; this.waterMat.normalMap.offset.y = t * 0.0025; }
   }
