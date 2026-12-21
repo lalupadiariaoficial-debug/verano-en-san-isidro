@@ -85,7 +85,7 @@ export class Truck {
     mk(B, box(1.0, 0.1, 0.1), M.metalDark, 0, 0.55, -2.3);
     // engine block, pan, gearbox, axles
     const iron = new THREE.MeshStandardMaterial({ color: '#3d3e40', roughness: 0.65, metalness: 0.75 });
-    mk(B, box(0.55, 0.5, 0.72), iron, 0, 0.86, 1.62);
+    mk(B, box(0.55, 0.43, 0.72), iron, 0, 0.825, 1.62);
     mk(B, box(0.45, 0.11, 0.5), iron, 0, 0.555, 1.7);
     mk(B, cyl(0.14, 0.1, 0.8, 10), iron, 0, 0.72, 0.85, Math.PI / 2, 0, 0);
     mk(B, cyl(0.035, 0.035, 2.1, 8), M.metalDark, 0, 0.5, -0.45, Math.PI / 2 + 0.08, 0, 0);
@@ -103,7 +103,7 @@ export class Truck {
       mk(B, box(0.02, 0.48, 1.05), M.glassClear, s * 0.9, 1.56, 0.3, 0, 0, 0, false);
       mk(B, box(0.22, 0.56, 0.05), P, s * 0.79, 1.56, -0.31);
       // fenders
-      mk(F, box(0.18, 0.68, 1.45), P, s * 0.86, 1.12, 1.65);
+      mk(F, box(0.18, 0.56, 1.45), P, s * 0.86, 1.066, 1.65, 0.11, 0, 0);
       mk(F, box(0.22, 0.08, 0.9), P, s * 0.88, 0.8, 1.55);
       // bed sides
       mk(B, box(0.08, 0.5, 2.15), P, s * 0.87, 1.15, -1.42);
@@ -117,7 +117,7 @@ export class Truck {
     mk(B, box(1.72, 0.6, 0.02), M.glassClear, 0, 1.56, 0.87, -0.3, 0, 0, false);
     // dashboard
     mk(B, box(1.74, 0.22, 0.32), M.blackPlastic, 0, 1.22, 0.76);
-    mk(B, box(1.78, 0.14, 0.2), P, 0, 1.4, 0.86);
+    mk(B, box(1.78, 0.14, 0.2), P, 0, 1.33, 0.86);
     const gauge = new THREE.MeshStandardMaterial({ color: '#e8e2cc', roughness: 0.4, map: labelTex('0  40  80  120', '#111', '#ddd') });
     mk(B, new THREE.CircleGeometry(0.065, 20), gauge, 0.42, 1.27, 0.595, 0, Math.PI, 0);
     mk(B, new THREE.CircleGeometry(0.045, 16), gauge, 0.27, 1.26, 0.598, 0, Math.PI, 0);
@@ -139,17 +139,19 @@ export class Truck {
     mk(this.stick, new THREE.SphereGeometry(0.03, 8, 6), M.blackPlastic, 0, 0.23, 0);
     // hood
     this.hoodPivot = new THREE.Group();
-    this.hoodPivot.position.set(0, 1.47, 0.93);
+    this.hoodPivot.position.set(0, 1.4, 0.93);
     F.add(this.hoodPivot);
-    mk(this.hoodPivot, box(1.78, 0.05, 1.47), P, 0, 0, 0.735);
+    // el cofre baja hacia el frente (se ve mejor el camino y el motor)
+    const hoodTilt = new THREE.Group(); hoodTilt.rotation.x = 0.11; this.hoodPivot.add(hoodTilt);
+    mk(hoodTilt, box(1.78, 0.05, 1.47), P, 0, 0, 0.735);
     this.hoodOpenAmt = 0;
     // grille, lights, bumpers
-    mk(F, box(1.5, 0.48, 0.04), M.grille, 0, 1.16, 2.4);
+    mk(F, box(1.5, 0.36, 0.04), M.grille, 0, 1.06, 2.4);
     mk(F, box(1.7, 0.22, 0.05), P, 0, 0.83, 2.39);
     this.headMat = new THREE.MeshStandardMaterial({ color: '#f4f0e0', emissive: '#fff2c0', emissiveIntensity: 0, roughness: 0.1 });
     for (const s of [-1, 1]) {
-      mk(F, cyl(0.1, 0.1, 0.05, 16), M.chrome, s * 0.68, 1.2, 2.41, Math.PI / 2, 0, 0);
-      mk(F, new THREE.CircleGeometry(0.085, 16), this.headMat, s * 0.68, 1.2, 2.44);
+      mk(F, cyl(0.1, 0.1, 0.05, 16), M.chrome, s * 0.68, 1.08, 2.41, Math.PI / 2, 0, 0);
+      mk(F, new THREE.CircleGeometry(0.085, 16), this.headMat, s * 0.68, 1.08, 2.44);
     }
     mk(F, box(1.98, 0.16, 0.12), M.chrome, 0, 0.72, 2.47);
     mk(B, box(1.98, 0.14, 0.12), M.chrome, 0, 0.72, -2.56);
@@ -183,7 +185,7 @@ export class Truck {
     this.hits.push(...this.frontHits, this.frontBackHit);
     this.hits.push(hitbox(B, 0.96, 1.0, -1.0, 0.12, 0.2, 0.2, 'fuelcap', 'Tanque de gasolina (ver / vaciar)'));
     mk(B, cyl(0.05, 0.05, 0.03, 12), M.metalDark, 0.93, 1.0, -1.0, 0, 0, Math.PI / 2);
-    this.oilHit = hitbox(B, 0.08, 1.35, 1.77, 0.12, 0.08, 0.12, 'oilcap', 'Tapón de aceite');
+    this.oilHit = hitbox(B, 0.08, 1.28, 1.77, 0.12, 0.08, 0.12, 'oilcap', 'Tapón de aceite');
     this.coolHit = hitbox(B, 0.2, 1.24, 2.31, 0.12, 0.1, 0.12, 'coolcap', 'Tapón del radiador');
     this.hits.push(this.oilHit, this.coolHit);
     this.hits.push(hitbox(B, 0, 1.0, -1.45, 1.7, 0.4, 2.1, 'bed', 'Caja de la camioneta'));
@@ -192,7 +194,7 @@ export class Truck {
     this.spots = [];
     for (const s of [-1, 1]) {
       const sp = new THREE.SpotLight('#fff1d0', 0, 90, 0.55, 0.5, 1.2);
-      sp.position.set(s * 0.68, 1.2, 2.45);
+      sp.position.set(s * 0.68, 1.08, 2.45);
       sp.target.position.set(s * 0.5, 0.2, 14);
       B.add(sp); B.add(sp.target);
       this.spots.push(sp);
@@ -206,11 +208,11 @@ export class Truck {
     this.beams = []; this.glows = [];
     for (const s of [-1, 1]) {
       const bm = beamMesh(16, 3.2, '#fff0cc', 1);
-      bm.position.set(s * 0.68, 1.2, 2.46);
+      bm.position.set(s * 0.68, 1.08, 2.46);
       bm.rotation.x = 0.06;
       F.add(bm); this.beams.push(bm);
       const gl = glowSprite('#fff2d0', 0.9);
-      gl.position.set(s * 0.68, 1.2, 2.5);
+      gl.position.set(s * 0.68, 1.08, 2.5);
       F.add(gl); this.glows.push(gl);
     }
     this.tailGlows = [];
@@ -379,7 +381,7 @@ export class Truck {
     // hood anim
     const target = this.host.hoodOpen ? 1 : 0;
     this.hoodOpenAmt += (target - this.hoodOpenAmt) * Math.min(1, dt * 5);
-    this.hoodPivot.rotation.x = -1.15 * this.hoodOpenAmt;
+    this.hoodPivot.rotation.x = -1.35 * this.hoodOpenAmt;
     // inputs
     let throttle = 0, brake = 0, steerIn = 0;
     if (driving) {

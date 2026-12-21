@@ -61,6 +61,8 @@ button:disabled{opacity:.4;cursor:default}
 #ind i{font-style:normal;font-size:13px;font-weight:700;padding:2px 6px;border-radius:3px;background:rgba(255,255,255,.12)}
 #ind i.on{background:#3a6a3a}#ind i.red{background:#a8281a}#ind i.amb{background:#a8781a}
 #fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s;pointer-events:none}
+#tired{position:fixed;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 38%,rgba(10,6,4,.92) 100%)}
+#doze{position:fixed;inset:0;opacity:0;pointer-events:none;background:#050302}
 #fade.on{opacity:1}
 #recoverMsg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 22px "Barlow Condensed",sans-serif;color:#f4efe4;text-align:center;z-index:10}
 
@@ -212,6 +214,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
 <canvas id="c"></canvas>
 
 <div id="hud" hidden>
+  <div id="tired"></div><div id="doze"></div>
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toasts"></div>
@@ -220,6 +223,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
     <div class="need"><span>Hambre</span><span class="bar"><i id="n_hunger"></i></span></div>
     <div class="need"><span>Sed</span><span class="bar"><i id="n_thirst"></i></span></div>
     <div class="need"><span>Energía</span><span class="bar"><i id="n_energy"></i></span></div>
+    <div class="need"><span>Higiene</span><span class="bar"><i id="n_hygiene"></i></span></div>
     <div class="need"><span>Salud</span><span class="bar"><i id="n_health"></i></span></div>
   </div>
   <div id="toolbar"><span data-t="hands">1 · Manos</span><span data-t="wrench">2 · Llave</span><span data-t="axe">3 · Hacha</span></div>

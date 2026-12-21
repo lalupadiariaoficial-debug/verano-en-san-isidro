@@ -680,6 +680,20 @@ export class World {
       this.ranchPlan.push({ ...p, w, d, village, name: village ? 'El Ocotal' : 'Rancho ' + RANCHOS[ni % RANCHOS.length], family: FAMILIES[ni % FAMILIES.length] });
       ni++;
     }
+    // temazcal de Doña Remedios, a la orilla del camino a El Ocotal (el primer lugar libre)
+    this.temazcalSpot = null;
+    for (const [x, z] of [[-430, -650], [-478, -628], [-462, -690], [-505, -705], [-415, -578], [-447, -568], [-540, -735]]) {
+      if (this.temazcalSpot) break;
+      for (const off of [22, 28, 34]) {
+        const p = this.alongRoad('Camino a El Ocotal', x, z, off);
+        if (!this.isFree(p.x, p.z, 12, 12, 3, 4)) continue;
+        if (this.zones.some((zn) => Math.hypot(zn.x - p.x, zn.z - p.z) < zn.r + 16)) continue;
+        this.claim(p.x, p.z, 12, 12);
+        this.temazcalSpot = { ...p, zone: this.addZone(p.x, p.z, 9, 14) };
+        this.temazcalSpot.zone.dirt = 0.5;
+        break;
+      }
+    }
     this.footprints = [];
   }
 
@@ -691,6 +705,7 @@ export class World {
     this.buildPlanta();
     this.buildDock();
     this.buildRanchos();
+    this.buildTemazcal();
     this.buildBusStops();
     // al final y sin usar el azar del mapa (así no cambia nada de lo que ya existía)
     this.buildBusShed();
@@ -944,10 +959,15 @@ export class World {
       B.put(box(0.75, 1.8, 0.7), M.white, -5.0, lf + 0.9, 1.4);
       B.put(box(0.03, 0.4, 0.03), M.metal, -4.6, lf + 1.2, 1.2);
       this.colLocal(-5.0, lf + 0.9, 1.4, 0.75, 1.8, 0.7);
-      this.hit(-5.0, lf + 1, 1.4, 0.8, 1.8, 0.8, 'fridge', 'Refrigerador (comer algo guardado)');
+      this.hit(-5.0, lf + 1, 1.4, 0.8, 1.8, 0.8, 'fridge', 'Refrigerador (guardar o ver la despensa)');
       this.solid(-5.0, lf + 0.45, 2.6, 0.7, 0.9, 1.4, M.white, 1);
       for (let i = 0; i < 4; i++) B.put(cyl(0.1, 0.1, 0.02, 10), M.iron, -5.15 + (i % 2) * 0.3, lf + 0.91, 2.3 + Math.floor(i / 2) * 0.45);
       this.surfLocal(-5.0, 2.6, 0.7, 1.4, lf + 0.9);
+      B.put(box(0.06, 0.12, 0.5), M.metal, -4.62, lf + 0.7, 2.45);
+      this.hit(-5.0, lf + 1.0, 2.45, 0.8, 0.5, 0.8, 'stove', 'Estufa (cocinar)');
+      this.spot('stoveTop', -4.95, lf + 0.9, 3.05);
+      // cilindro de gas afuera de la cocina
+      B.put(cyl(0.18, 0.18, 0.95, 12), M.redPaint, -5.92, 0.47, 2.6);
       this.solid(-2.6, lf + 0.38, 2.0, 1.4, 0.06, 0.9, M.wood, 1);
       for (const s of [-1, 1]) for (const t of [-1, 1]) B.put(box(0.05, 0.75, 0.05), M.wood, -2.6 + s * 0.62, lf + 0.38, 2.0 + t * 0.38);
       B.put(box(1.4, 0.05, 0.9), M.wood, -2.6, lf + 0.77, 2.0);
@@ -1310,6 +1330,32 @@ export class World {
       if (this.R() < 0.6) this.npc(1.5, r.d / 2 + 2, Math.PI * 0.1, 'vecino', 'Vecino');
     }
     this.places.push({ name: 'El Ocotal', x: -470, z: -660, kind: 'town' });
+  }
+
+  // temazcal: baño de vapor de adobe (quita lo sucio y lo cansado)
+  buildTemazcal() {
+    const t = this.temazcalSpot;
+    if (!t) return;
+    const B = this.B, y = t.zone.h;
+    this.setBase(t.x, y, t.z, t.k);
+    B.put(new THREE.SphereGeometry(2.2, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.adobe, 0, 0, -1);
+    B.put(new THREE.CylinderGeometry(2.25, 2.3, 0.25, 18), M.stone, 0, 0.12, -1);
+    this.colLocal(0, 1, -1, 3.4, 2, 3.4);
+    // puertita (se entra agachado) y su cortina
+    B.put(box(0.95, 0.95, 0.5), M.adobe, 0, 0.47, 1.05);
+    B.put(box(0.7, 0.75, 0.04), M.fabricBlue, 0, 0.4, 1.31);
+    // fogón donde se calientan las piedras volcánicas
+    B.put(new THREE.CylinderGeometry(0.6, 0.7, 0.35, 10), M.stone, 2.9, 0.17, 0.4);
+    for (let i = 0; i < 6; i++) B.put(new THREE.SphereGeometry(0.13, 6, 5), M.iron, 2.9 + Math.cos(i) * 0.3, 0.42, 0.4 + Math.sin(i) * 0.3);
+    for (let i = 0; i < 12; i++) B.put(box(0.1, 0.1, 0.6), M.wood, 3.4 + (i % 4) * 0.12, 0.06 + Math.floor(i / 4) * 0.11, -1.4, 0, 0.1 * (i % 2), 0);
+    // banca y ramas de pirul para las friegas
+    this.solid(-2.5, 0.22, 1.4, 1.7, 0.44, 0.45, M.wood, 1);
+    this.surfLocal(-2.5, 1.4, 1.7, 0.45, 0.45);
+    for (const s of [-1, 1]) B.put(box(0.08, 1.4, 0.08), M.woodDark, s * 1.6, 0.7, 4.2);
+    this.sign(0, 1.55, 4.2, 3.4, 0.7, 'TEMAZCAL', '#5a3a1e', '#f2d48a');
+    this.npc(1.3, 2.3, 0, 'temazcal', 'Doña Remedios');
+    this.hit(1.3, 1, 2.3, 1, 2, 1, 'temazcal', 'Hablar con Doña Remedios (temazcal)');
+    this.places.push({ name: 'Temazcal Doña Remedios', x: t.x, z: t.z, kind: 'poi' });
   }
 
   buildBusStops() {

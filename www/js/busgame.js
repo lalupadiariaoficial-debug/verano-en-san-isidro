@@ -642,10 +642,12 @@ export const BusGame = {
     if (onTime) mult *= 1.25;
     if (cool > 0.8) mult *= 1.2;
     if (B.lux) mult *= 1.15;
+    const smell = (st.needs.hygiene ?? 100) < 20;
+    if (smell) mult *= 0.8;
     const pay = Math.round((tr.pay * s.n) / tr.n * mult);
     st.money += pay; tr.paid += pay;
     this.audio.cash();
-    this.toast(`Bajaron ${s.n} en ${s.name}. +${fmtMoney(pay)}${onTime ? ' · a tiempo' : ' · tarde'}${cool > 0.8 ? ' · clima fresco' : ''}`);
+    this.toast(`Bajaron ${s.n} en ${s.name}. +${fmtMoney(pay)}${onTime ? ' · a tiempo' : ' · tarde'}${cool > 0.8 ? ' · clima fresco' : ''}${smell ? ' · se quejaron de tu olor' : ''}`);
   },
   finishTrip() {
     const st = this.state, bs = st.bus, tr = bs.trip;

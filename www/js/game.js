@@ -7,6 +7,7 @@ export const TRAILER_MAX = 120, BED_MAX = 600;
 import { Weather, forecast } from './weather.js';
 import { applyCrash, dentTotal, bodyPct, fixDents } from './damage.js';
 import { Animals } from './animals.js';
+import { initLife, lifeMinutes, lifeNewDay, lifeFrame, dozeInput, energyRate, luzOn, shower, toilet, fridge, stove, temazcal, billsDue, payBills, smellMult, smellNote, homeNotes, BILL_DAYS } from './life.js';
 import { dipstick, coolLevel, oilWord, tuneMix, tuneTim, tuneSymptoms, WORN } from './wear.js';
 import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
@@ -29,7 +30,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const SHOPS = {
-  tienda: { name: 'Abarrotes La Esperanza', items: ['torta', 'tacos', 'pan', 'refresco', 'agua', 'cafe', 'aceite', 'bidon', 'hacha'] },
+  tienda: { name: 'Abarrotes La Esperanza', items: ['torta', 'tacos', 'pan', 'refresco', 'agua', 'cafe', 'huevos', 'tortillas', 'frijoles', 'carne', 'queso', 'verdura', 'aceite', 'bidon', 'hacha'] },
   gasolinera: { name: 'Tiendita de la gasolinera', items: ['torta', 'refresco', 'agua', 'cafe', 'aceite', 'anticongelante', 'bidon'] },
   refacciones: {
     name: 'Refacciones El Pistón',
@@ -238,7 +239,8 @@ export class Game {
     put('tapon', 'table', 0.3, 0.1);
     put('gato', 'garageFloorL', -0.2, -1.6, 0.3);
     put('camilla', 'garageFloorL', 0.15, -0.3, 0.1);
-    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true; this.state.flags.fase1 = true;
+    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true; this.state.flags.fase1 = true; this.state.flags.fase3 = true;
+    initLife(this.state);
     put('hacha', 'chop', 0, 0, 0.5);
     this.truck.fluids.oilQ = undefined; this.bus.fluids.oilQ = undefined; this.truck.km = 0; this.bus.km = 0; this.initWear();
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
@@ -414,6 +416,8 @@ export class Game {
       }
     }
     if (!fl.readyAll1) { fl.readyAll1 = true; this.makeAllReady(); }
+    initLife(this.state);
+    if (!fl.fase3) { fl.fase3 = true; setTimeout(() => this.toast('Nuevo: ahora te ensucias (báñate en casa), cocinas en la estufa con lo del refri, llegan recibos de luz y agua cada semana y hay un temazcal en El Ocotal. Mira la pestaña Casa de la libreta.'), 5000); }
     if (!fl.fase1) { fl.fase1 = true; this.initWear(); setTimeout(() => this.toast('Nuevo: las piezas se gastan con los kilómetros, el aceite se ensucia y la camioneta se desafina. Revisa la varilla (E en la tapa del aceite) y afina con la llave en el carburador y el distribuidor.'), 3500); }
     this.toast('Partida cargada.');
     return true;
@@ -904,6 +908,7 @@ export class Game {
       if (t) { this.installPart(it, t); return; }
       const k = it.def.kind;
       if (k === 'food' || k === 'drink') { this.consume(it); return; }
+      if (k === 'ingr') { if (it.def.raw) this.consume(it); else this.toast('Así crudo no. Guárdalo en el refri de tu casa y cocínalo en la estufa.'); return; }
       if (k === 'caja') { this.openBox(it); return; }
       if (k === 'gato') { this.placeJack(it); return; }
       const nearBus = this.state.bus?.owned && (this.busMode === 'walk' || this.bus.pos.distanceTo(this.player.pos) < 7);
@@ -955,11 +960,13 @@ export class Game {
 
   consume(it) {
     const n = this.state.needs, d = it.def;
-    if (d.food) n.hunger = Math.min(100, n.hunger + d.food);
-    if (d.drink) n.thirst = Math.min(100, n.thirst + d.drink);
-    if (d.sleep) n.energy = Math.min(100, n.energy + d.sleep);
+    const x = it.id === 'lonche' ? it.data : {}, food = x.food ?? (d.kind === 'ingr' ? d.raw : d.food);
+    if (food) n.hunger = Math.min(100, n.hunger + food);
+    if (x.drink ?? d.drink) n.thirst = Math.min(100, n.thirst + (x.drink ?? d.drink));
+    if (x.energy ?? d.sleep) n.energy = Math.min(100, n.energy + (x.energy ?? d.sleep));
+    if (x.health) n.health = Math.min(100, n.health + x.health);
     this.items.destroy(it); this.state.held = null; this.updateHeld();
-    this.toast(d.kind === 'food' ? 'Mmm, qué rico.' : 'Ahh, refrescante.');
+    this.toast(x.dish ? `Te comiste tu lonche: ${x.dish}. ¡Sabe a casa!` : d.kind === 'ingr' ? `Te comiste ${d.name.toLowerCase()} así nomás. Mejor cocínalo en la estufa.` : d.kind === 'food' ? 'Mmm, qué rico.' : 'Ahh, refrescante.');
   }
 
   openBox(box) {
@@ -988,6 +995,7 @@ export class Game {
     this.audio.thud(0.6);
     log.data.hits = (log.data.hits || 0) + 1;
     this.state.needs.energy -= 0.6;
+    this.state.needs.hygiene = Math.max(0, this.state.needs.hygiene - 1.2);
     if (log.data.hits >= 3) {
       const p = this.items.worldPos(log).clone();
       this.items.destroy(log);
@@ -1016,6 +1024,7 @@ export class Game {
       case 'switch': {
         const L = st.homeLights || (st.homeLights = { ...HOME_LIGHTS }), key = hit.data.light;
         L[key] = !L[key];
+        if (!luzOn(st)) this.toast('No prende: te cortaron la luz. Paga el recibo en Abarrotes La Esperanza.');
         this.audio.click();
         return;
       }
@@ -1064,7 +1073,7 @@ export class Game {
         return;
       case 'charger': {
         const b = [...this.items.near(S.charger.x, S.charger.z, 0.6, (i) => i.id === 'bateria' && i.loc.t === 'world')][0];
-        this.toast(b ? `Batería cargando: ${Math.round(b.data.charge)}%` : 'Pon una batería junto al cargador para cargarla.');
+        this.toast(!luzOn(st) ? 'Sin luz el cargador no sirve: te la cortaron por falta de pago.' : b ? `Batería cargando: ${Math.round(b.data.charge)}%` : 'Pon una batería junto al cargador para cargarla.');
         return;
       }
       case 'manual': this.closeScreens(); this.notesTab = 'manual'; this.toggleScreen('notes'); return;
@@ -1072,9 +1081,11 @@ export class Game {
         if (!st.flags.keys) { st.flags.keys = true; const it = this.items.create('llaves'); this.items.placeWorld(it, S.dresserTop.x, S.dresserTop.y, S.dresserTop.z); this.toast('Entre la ropa vieja encontraste unas llaves.'); }
         else this.toast('Sólo hay ropa vieja de tu abuelo.');
         return;
-      case 'fridge': this.toast('El refri está casi vacío: sólo hay hielo y un limón. Compra comida en la tienda.'); return;
-      case 'shower': st.needs.energy = Math.min(100, st.needs.energy + 5); this.addMinutes(15); this.toast('Te bañaste con agua fría. Te sientes más despierto.'); return;
-      case 'toilet': this.addMinutes(5); this.toast('Listo.'); return;
+      case 'fridge': fridge(this); return;
+      case 'stove': stove(this); return;
+      case 'temazcal': temazcal(this); return;
+      case 'shower': if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; } shower(this); return;
+      case 'toilet': toilet(this); return;
       case 'phone': this.openShop('refacciones', true); return;
       case 'shop': this.openShop(hit.data.shop, false); return;
       case 'pump': this.openPump(hit.data.fuel || 'gas'); return;
@@ -1223,14 +1234,18 @@ export class Game {
       // guardar dónde iba la lista para que no regrese hasta arriba al picar + o −
       const card = document.querySelector('#modal .card'), oldList = $('mBody').querySelector('.shop');
       const keep = [card ? card.scrollTop : 0, oldList ? oldList.scrollTop : 0];
-      $('mBody').innerHTML = `<p class="sub">${phone ? 'Catálogo por teléfono: te lo dejan en el porche en unas 2 horas. Envío $150.' : 'Tus compras quedan junto al mostrador.'} Tienes <b>${fmtMoney(st.money)}</b>.</p><div class="shop">${rows}</div><p class="total">Total: <b>${fmtMoney(tot)}</b></p>`;
+      const bill = shopId === 'tienda' ? billsDue(st) : null;
+      const billP = bill && bill.list.length ? `<p class="sub">Aquí también se pagan los recibos de luz y agua: debes <b>${fmtMoney(bill.total)}</b>${bill.fee ? ` (incluye ${fmtMoney(bill.fee)} de reconexión)` : ''}.</p>` : '';
+      $('mBody').innerHTML = `${billP}<p class="sub">${phone ? 'Catálogo por teléfono: te lo dejan en el porche en unas 2 horas. Envío $150.' : 'Tus compras quedan junto al mostrador.'} Tienes <b>${fmtMoney(st.money)}</b>.</p><div class="shop">${rows}</div><p class="total">Total: <b>${fmtMoney(tot)}</b></p>`;
       if (card) card.scrollTop = keep[0];
       const newList = $('mBody').querySelector('.shop'); if (newList) newList.scrollTop = keep[1];
       $('mBody').querySelectorAll('button[data-id]').forEach((b) => (b.onclick = () => { const id = b.dataset.id; cart[id] = clamp((cart[id] || 0) + (b.dataset.a === '+' ? 1 : -1), 0, 9); if (!cart[id]) delete cart[id]; render(); }));
       return tot;
     };
+    const due = shopId === 'tienda' ? billsDue(st) : { list: [] };
     this.modal(phone ? 'Catálogo de Refacciones El Pistón' : shop.name, '', [
       { label: 'Cerrar' },
+      ...(due.list.length ? [{ label: `Pagar recibos (${fmtMoney(due.total)})`, fn: () => { payBills(this); return false; } }] : []),
       {
         label: 'Comprar', primary: true, fn: () => {
           const tot = render();
@@ -1623,6 +1638,7 @@ export class Game {
       st.needs.energy = 100;
       st.needs.hunger = Math.max(5, st.needs.hunger - 20);
       st.needs.thirst = Math.max(5, st.needs.thirst - 25);
+      st.needs.hygiene = Math.max(0, st.needs.hygiene - 8);
       this.toast(`Dormiste. Día ${this.day}, ${fmtTime(st.minutes)}.`);
       this.save();
     });
@@ -1638,17 +1654,19 @@ export class Game {
   }
   simMinutes(m, skipNeeds) {
     const st = this.state, S = this.world.spots;
-    for (const b of this.items.near(S.charger.x, S.charger.z, 0.6, (i) => i.id === 'bateria' && i.loc.t === 'world')) b.data.charge = Math.min(100, b.data.charge + m * 0.25);
+    if (luzOn(st)) for (const b of this.items.near(S.charger.x, S.charger.z, 0.6, (i) => i.id === 'bateria' && i.loc.t === 'world')) b.data.charge = Math.min(100, b.data.charge + m * 0.25);
+    lifeMinutes(this, m, skipNeeds);
     if (!skipNeeds) {
       st.needs.hunger = Math.max(0, st.needs.hunger - m * 0.05);
       st.needs.thirst = Math.max(0, st.needs.thirst - m * 0.07);
-      st.needs.energy = Math.max(0, st.needs.energy - m * 0.045);
+      st.needs.energy = Math.max(0, st.needs.energy - m * 0.045 * energyRate(st));
     }
   }
   newDay() {
     const st = this.state;
     st.logs = 18;
     st.septicOffer = null;
+    lifeNewDay(this);
     this.toast(`Comienza el día ${this.day}.`);
   }
 
@@ -1684,11 +1702,12 @@ export class Game {
     if (!d) return;
     const p = this.items.worldPos(it);
     if (Math.hypot(p.x - d.x, p.z - d.z) < 4) {
-      st.money += d.pay;
+      const pay = Math.round(d.pay * smellMult(st));
+      st.money += pay;
       st.deliveries = st.deliveries.filter((q) => q !== d);
       this.items.destroy(it);
       this.audio.cash();
-      this.toast(`Paquete entregado en ${d.dest}. +${fmtMoney(d.pay)}`);
+      this.toast(`Paquete entregado en ${d.dest}. +${fmtMoney(pay)}${smellNote(st)}`);
     }
   }
 
@@ -1785,7 +1804,7 @@ export class Game {
       const job = st.taller;
       const done = job.slots.every((id) => { const s = this.customer.host.slot(id); return s.item && s.item.cond >= 90 && this.customer.host.secure(s); });
       html += `<p>Trabajo actual: <b>${esc(job.title)}</b> · paga ${fmtMoney(job.pay)}.</p><p>${done ? '"¡Quedó bien! Aquí está tu pago."' : '"Todavía no está. Quita las piezas viejas, pon las nuevas del estante y apriétalas bien."'}</p>`;
-      if (done) buttons.push({ label: 'Cobrar', primary: true, fn: () => { st.money += job.pay; this.audio.cash(); this.toast(`Trabajo terminado. +${fmtMoney(job.pay)}`); this.finishTaller(); } });
+      if (done) buttons.push({ label: 'Cobrar', primary: true, fn: () => { const pay = Math.round(job.pay * smellMult(st)); st.money += pay; this.audio.cash(); this.toast(`Trabajo terminado. +${fmtMoney(pay)}${smellNote(st)}`); this.finishTaller(); } });
       else buttons.push({ label: 'Cancelar trabajo', fn: () => { this.finishTaller(); this.toast('Cancelaste el trabajo.'); } });
     } else {
       const job = { ...TALLER_JOBS[Math.floor(Math.random() * TALLER_JOBS.length)] };
@@ -1914,6 +1933,8 @@ export class Game {
     if (n.hunger <= 0 || n.thirst <= 0) n.health -= gm * 0.25; else if (n.energy > 5) n.health = Math.min(100, n.health + gm * 0.03);
     if (n.energy <= 0) { this.toast('Te quedaste dormido de puro cansancio.'); this.passOut(); return; }
     if (n.health <= 0) { this.toast('Te desmayaste. Unos vecinos te llevaron a tu casa.'); this.passOut(true); return; }
+    lifeFrame(this, dt);
+    const inp = dozeInput(this, this.input);
     // obstacles
     const dyn = this.traffic.update(dt, P, T, this.night);
     const Mo = this.moto;
@@ -1934,16 +1955,16 @@ export class Game {
       T.carga = this.bedKg;
       Mo.carga = this.trailer.hitch === 'moto' ? 35 + this.trailerKg : 0;
     }
-    const mres = Mo.update(dt, this.input, this.riding, this);
+    const mres = Mo.update(dt, inp, this.riding, this);
     this.updateTrailer(dt);
-    const bres = this.bus.update(dt, this.input, this.busMode === 'drive', this);
+    const bres = this.bus.update(dt, inp, this.busMode === 'drive', this);
     this.cullParts();
     this.updateBusCalls();
     if (st.bus?.owned && !st.busGift1) this.busGiftParts();
     if (st.bus?.owned && !st.busGift2) this.busGiftFluids();
     this.updateTrip(dt);
     // vehicle
-    const res = T.update(dt, this.input, this.driving, this);
+    const res = T.update(dt, inp, this.driving, this);
     if (this.customer) this.customer.update(dt);
     this.updateJack();
     // el resplandor de los faros se ve desde afuera; desde el asiento estorbaría la vista
@@ -1971,7 +1992,7 @@ export class Game {
       this.camera.quaternion.copy(q).multiply(look);
       P.pos.set(Mo.pos.x, Mo.pos.y, Mo.pos.z);
     } else if (this.driving) {
-      const seat = new THREE.Vector3(0.42, 1.72, 0.0);
+      const seat = new THREE.Vector3(0.42, 1.8, 0.14);
       T.body.localToWorld(seat);
       this.camera.position.copy(seat);
       const q = T.body.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
@@ -2136,7 +2157,7 @@ export class Game {
     $('day').textContent = 'Día ' + this.day;
     $('money').textContent = fmtMoney(st.money);
     const n = st.needs;
-    for (const k of ['hunger', 'thirst', 'energy', 'health']) {
+    for (const k of ['hunger', 'thirst', 'energy', 'hygiene', 'health']) {
       const b = $('n_' + k);
       b.style.width = clamp(n[k], 0, 100) + '%';
       b.parentElement.parentElement.classList.toggle('low', n[k] < 25);
@@ -2219,7 +2240,7 @@ export class Game {
     const lamps = this.night || h > 19.2 || h < 6.8;
     M.lampOn.emissiveIntensity = lamps ? 5 : 0;
     const dark = lamps ? Math.max(0.35, 1 - dayF) : 0;
-    const HL = (this.state && this.state.homeLights) || HOME_LIGHTS, isOn = (k) => !!HL[k];
+    const HL = (this.state && this.state.homeLights) || HOME_LIGHTS, power = !this.state || luzOn(this.state), isOn = (k) => power && !!HL[k];
     // focos de adentro: si están prendidos alumbran; apagados, de día sigue entrando algo de luz
     this.roomLights.forEach((l, i) => (l.intensity = isOn(this.world.lights[i].key) ? 6 : 1.2 * (1 - dark)));
     if (this.nightFx) this.nightFx.update(dt || 0.016, dark, this.camera.getWorldPosition(this.tmpV2 || (this.tmpV2 = new THREE.Vector3())), isOn);
@@ -2310,7 +2331,7 @@ export class Game {
   renderNotes() {
     const tab = this.notesTab || 'truck';
     const st = this.state, T = this.truck, H = T.host;
-    const tabs = [['truck', 'Camioneta'], ['bus', 'Autobús'], ['jobs', 'Trabajos'], ['manual', 'Manual'], ['controls', 'Controles']];
+    const tabs = [['truck', 'Camioneta'], ['bus', 'Autobús'], ['jobs', 'Trabajos'], ['home', 'Casa'], ['manual', 'Manual'], ['controls', 'Controles']];
     let body = '';
     if (tab === 'truck') {
       const rows = H.slots.filter((s) => !['tanque', 'faros'].includes(s.id) || s.item).map((s) => {
@@ -2346,6 +2367,8 @@ export class Game {
       <li>El camión a San Isidro pasa en la carretera, a la salida del camino.</li></ul></div></div>`;
     } else if (tab === 'bus') {
       body = this.busNotes();
+    } else if (tab === 'home') {
+      body = homeNotes(this);
     } else if (tab === 'jobs') {
       const d = st.deliveries.map((q) => `<li>Paquete para <b>${esc(q.dest)}</b> · ${fmtMoney(q.pay)}</li>`).join('') || '<li>Ninguno. Pide en la paquetería de San Isidro.</li>';
       const s = st.septic.map((q) => `<li>Fosa en <b>${esc(q.dest)}</b> · ${q.done ? 'vaciada, falta descargar' : '~' + q.amount + '%'}</li>`).join('') || '<li>Ninguna. Habla con el Ing. Mendoza en la planta.</li>';
@@ -2377,6 +2400,12 @@ export class Game {
       <li><b>Choques:</b> según dónde pegues se dañan las piezas de esa zona (frente: radiador, mangueras, banda, batería; atrás y lados: llantas, escape, tanque). La carrocería se abolla y puede irse de lado: Beto la endereza en el taller. Las piezas dañadas las cambias tú.</li>
       <li><b>Animales:</b> en los ranchos hay vacas, burros y gallinas; a veces se cruzan el camino y se quedan parados. Toca el claxon (J) para que se quiten. Si atropellas una vaca o un burro, el dueño te cobra.</li>
       <li><b>Afinación:</b> con la llave (2), E en el carburador (mezcla) o en el distribuidor (tiempo), con el motor prendido. Mezcla rica = humo negro y gasta más; pobre = jalonea y se calienta. Tiempo adelantado = pistonea (daña el motor); atrasado = sin fuerza. Afinado se oye parejo.</li></ol>
+      <h4>La vida en la casa</h4><ol>
+      <li><b>Higiene:</b> te ensucias con el día, más trabajando abajo de los carros, cortando leña o en moto con lodo. Báñate en tu casa (regadera). Si hueles muy mal, los clientes pagan 20% menos.</li>
+      <li><b>Cansancio:</b> con poca energía se oscurece la vista; muy cansado y manejando, cabeceas: cierras los ojos un momento y el volante se va de lado. Duerme en tu cama o tómate un café.</li>
+      <li><b>Cocina:</b> compra huevos, tortillas, frijoles, carne, queso y verdura en Abarrotes La Esperanza. Clic al refri con ellos en la mano para guardarlos; en la estufa cocinas. La comida casera llena más y te cura; "Lonche" te la llevas al trabajo. La estufa gasta gas: pide otro cilindro desde ahí.</li>
+      <li><b>Recibos:</b> cada 7 días llegan los de luz (focos prendidos, refri y cargador) y agua (baños). Tienes 5 días para pagarlos en Abarrotes La Esperanza. Si no, te cortan: sin luz no prenden los focos ni el cargador y se echa a perder la carne y el queso; sin agua no hay regadera. Reconexión: $150.</li>
+      <li><b>Temazcal:</b> con Doña Remedios, en el camino a El Ocotal (8 a 20 h, $180). Sales limpio, descansado y con más salud, y por 8 horas te cansas más despacio.</li></ol>
       <h4>Autobús (diésel, motor atrás)</h4><ol>
       <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>
       <li><b>Motor:</b> abre la tapa trasera (E). Empaque → culata diésel (8 tornillos) → 4 inyectores y el turbo encima. Filtro de diésel, marcha y batería a los lados.</li>
