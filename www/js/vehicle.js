@@ -5,6 +5,7 @@ import { labelTex } from './textures.js';
 import { PartHost, TRUCK_SLOTS, SEDAN_SLOTS, BOLT_MAX, DEFS, updateBoltVisual } from './parts.js';
 import { clamp, lerp } from './util.js';
 import { Wear, partQ, tuneFactor, tuneMix, tuneTim } from './wear.js';
+import { alignPull, applyDentVisual } from './damage.js';
 
 function mk(parent, g, m, x, y, z, rx = 0, ry = 0, rz = 0, shadow = true) {
   const o = new THREE.Mesh(g, m);
@@ -395,7 +396,9 @@ export class Truck {
     const onBlocks = this.blocks.some((b) => b);
     const speedAbs = this.vel.length();
     const steerMax = Math.min(0.62 / (1 + speedAbs * 0.06), Math.atan((3.05 * 8) / Math.max(1, speedAbs * speedAbs)));
-    this.steer += (steerIn * steerMax - this.steer) * Math.min(1, dt * 5);
+    // carrocería chueca: se va de lado (más se nota a velocidad)
+    const pull = driving && speedAbs > 2 ? alignPull(this) : 0;
+    this.steer += (steerIn * steerMax + pull - this.steer) * Math.min(1, dt * 5);
     // ground
     const fwd = new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw));
     const left = new THREE.Vector2(Math.cos(this.yaw), -Math.sin(this.yaw));
@@ -435,7 +438,13 @@ export class Truck {
     const brakeF = 11000 * brake + (this.handbrake ? 9000 : 0);
     if (Math.abs(vf) > 0.3) F -= Math.sign(vf) * brakeF;
     else if (brakeF > 0 && Math.abs(F) < brakeF) { F = 0; vf *= 0.5; }
-    const crr = grass ? (tt ? 0.035 : 0.05) : 0.016;
+    // mojado: la tierra y el pasto se hacen lodo (las llantas todo terreno lo aguantan mejor)
+    const wet = W.wet || 0, mud = grass ? wet * (surf === 0 ? 1 : 0.6) : 0;
+    const crr = (grass ? (tt ? 0.035 : 0.05) : 0.016) * (1 + mud * (tt ? 1.1 : 2.2));
+    // tracción: en lodo las llantas patinan si le exiges mucho
+    const mu = grass ? 0.75 - mud * (tt ? 0.25 : 0.4) : 0.95 - wet * 0.2;
+    const Fmax = mu * mass * 9.81;
+    if (Math.abs(F) > Fmax && throttle > 0.3) { F = Math.sign(F) * Fmax; if (mud > 0.4 && Math.abs(vf) < 3) game.warnOnce?.('mudspin', 'Las llantas patinan en el lodo. Acelera suavecito; con llantas todo terreno sales mejor.', 20); }
     F -= Math.sign(vf) * crr * mass * 9.81 * (Math.abs(vf) > 0.05 ? 1 : 0);
     F -= 1.6 * vf * Math.abs(vf);
     const missing = wheelsIn.filter((w) => !w).length;
@@ -452,7 +461,7 @@ export class Truck {
       vl += aLat * dt;
       // llantas lisas agarran menos
       const tq = ['wFL', 'wFR', 'wRL', 'wRR'].reduce((a, id) => a + (this.host.slot(id).item ? Math.min(1, 0.55 + this.host.slot(id).item.cond / 100) : 1), 0) / 4;
-      let grip = (grass ? (tt ? 7 : 5) : 9) * tq;
+      let grip = (grass ? (tt ? 7 : 5) : 9) * tq * (1 - (grass ? mud * (tt ? 0.3 : 0.5) : wet * 0.25));
       if (this.handbrake && Math.abs(vf) > 3) grip = 1.4;
       vl *= Math.exp(-grip * dt);
       // yaw
@@ -511,7 +520,9 @@ export class Truck {
     const batOk = st.batOk && st.charge > 3;
     const lightsOn = this.lights && batOk && !this.frontOff;
     this.headMat.emissiveIntensity = lightsOn ? 3 : 0;
-    this.spots.forEach((s) => (s.intensity = lightsOn ? 160 : 0));
+    // con el frente muy golpeado se rompe un faro
+    const oneOut = (this.dent?.front || 0) > 0.45;
+    this.spots.forEach((s, i) => (s.intensity = lightsOn && !(oneOut && i === 0) ? 160 : 0));
     if (this.beams) {
       const dk = NIGHT.u.value;
       this.beams.forEach((b) => { b.material.uniforms.uOn.value = lightsOn ? 1 : 0; b.visible = lightsOn && dk > 0.02; });
@@ -560,7 +571,7 @@ export class Truck {
       }
       for (const o of game.dynamicObstacles || []) {
         let dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz);
-        if (d < r + o.r && d > 1e-4) this.push(dx / d, dz / d, r + o.r - d, game);
+        if (d < r + o.r && d > 1e-4) { if (o.animal) game.onAnimalHit?.(o.animal, this.vel.length()); this.push(dx / d, dz / d, r + o.r - d, game); }
       }
     }
   }
@@ -569,7 +580,7 @@ export class Truck {
     const vn = this.vel.x * nx + this.vel.y * nz;
     if (vn < 0) {
       this.vel.x -= nx * vn * 1.25; this.vel.y -= nz * vn * 1.25;
-      if (-vn > 5) game.crash(this, -vn);
+      if (-vn > 5) game.crash(this, -vn, nx, nz);
     }
   }
 
@@ -590,13 +601,13 @@ export class Truck {
   badFuel() { const F = this.fluids; return F.fuel > 0.05 ? (F.wrong || 0) / F.fuel : 0; }
 
   serialize() {
-    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, km: this.km, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
+    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, km: this.km, dent: this.dent, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
   }
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng);
     if (d.fluids.oilQ === undefined) delete this.fluids.oilQ;
     this._snap = true; this.vel.set(0, 0);
-    this.blocks = d.blocks; this.km = d.km || 0; this.tank = d.tank || 0; this.setPaint(d.paint); this.host.hoodOpen = d.hood; this.handbrake = d.hb ?? true;
+    this.blocks = d.blocks; this.km = d.km || 0; this.dent = d.dent || { front: 0, rear: 0, left: 0, right: 0 }; applyDentVisual(this); this.tank = d.tank || 0; this.setPaint(d.paint); this.host.hoodOpen = d.hood; this.handbrake = d.hb ?? true;
     this.setFront(!!d.frontOff);
   }
 }

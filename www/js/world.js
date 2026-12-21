@@ -385,6 +385,7 @@ export class World {
       3: new THREE.MeshStandardMaterial({ map: T.street.map, normalMap: T.street.normal, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
       1: new THREE.MeshStandardMaterial({ map: T.dirt.map, normalMap: T.dirt.normal, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     };
+    this.roadMats = mats;
     for (const r of this.roads) {
       const pts = r.pts, n = pts.length;
       const cnt = r.closed ? n + 1 : n;

@@ -4,6 +4,9 @@ import { World, HALF, N, CELL, LAKE } from './world.js';
 import { initMaterials, M, box, cyl } from './batch.js';
 import { DEFS, BOLT_MAX, ghostFor, updateBoltVisual, itemKg } from './parts.js';
 export const TRAILER_MAX = 120, BED_MAX = 600;
+import { Weather, forecast } from './weather.js';
+import { applyCrash, dentTotal, bodyPct, fixDents } from './damage.js';
+import { Animals } from './animals.js';
 import { dipstick, coolLevel, oilWord, tuneMix, tuneTim, tuneSymptoms, WORN } from './wear.js';
 import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
@@ -97,6 +100,8 @@ export class Game {
     this.truck = new Truck(this.scene, this.world);
     this.moto = new Moto(this.scene, this.world);
     this.trailer = new Trailer(this.scene, this.world);
+    this.weather = new Weather(this);
+    this.animals = new Animals(this.scene, this.world);
     this.bus = new Bus(this.scene, this.world);
     this.pax = [];
     this.player = new Player(this.world);
@@ -496,7 +501,7 @@ export class Game {
   // ------------------------------------------------------------------ input
   setupInput() {
     const I = this.input;
-    const map = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', KeyQ: 'key' };
+    const map = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', KeyQ: 'key', KeyJ: 'horn' };
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab') { e.preventDefault(); if (this.started) this.toggleScreen('notes'); return; }
       if (!this.started) return;
@@ -593,6 +598,22 @@ export class Game {
     }
   }
 
+  // atropellaste una vaca o un burro: el animal se queda tirado y el dueño te cobra
+  onAnimalHit(a, speed) {
+    if (speed < 3.5 || !this.animals.hit(a, speed)) return;
+    this.audio.animal(a.kind, 0.4);
+    const fine = Math.round((a.kind === 'cow' ? 450 : 300) * Math.min(2, 0.6 + speed / 12) / 10) * 10;
+    const st = this.state, paid = Math.min(fine, Math.max(0, st.money));
+    st.money -= paid;
+    const who = a.ranch?.name || 'un rancho';
+    this.toast(`¡Le pegaste a ${a.kind === 'cow' ? 'una vaca' : 'un burro'} de ${who}! El dueño te cobra ${fmtMoney(fine)}${paid < fine ? ' (le diste lo que traías)' : ''}. El animal quedó adolorido, pero se va a levantar.`);
+  }
+  // aviso que no se repite antes de "every" segundos
+  warnOnce(k, msg, every = 10) {
+    const t = performance.now() / 1000, w = this._wo || (this._wo = {});
+    if (w[k] && t - w[k] < every) return;
+    w[k] = t; this.toast(msg);
+  }
   toast(msg) {
     const el = document.createElement('div');
     el.className = 'toast';
@@ -1748,6 +1769,14 @@ export class Game {
     const buttons = [{ label: 'Ahora no' }];
     let html = '';
     const nearTruck = T.pos.distanceTo(this.world.spots.tallerBay) < 25;
+    const nearBus = this.state.bus?.owned && this.bus.pos.distanceTo(this.world.spots.tallerBay) < 30;
+    for (const [V, near, name, base, per] of [[T, nearTruck, 'la camioneta', 400, 2500], [this.bus, nearBus, 'el autobús', 900, 4000]]) {
+      const dt = dentTotal(V);
+      if (dt < 0.04) continue;
+      const cost = Math.round((base + per * dt) / 50) * 50;
+      html += `<p>"${name === 'la camioneta' ? 'Tu camioneta' : 'Tu autobús'} está golpeado (carrocería al ${bodyPct(V)}%)${near ? '' : ' — tráemelo aquí'}. Te lo enderezo y lo alineo por <b>${fmtMoney(cost)}</b>."</p>`;
+      buttons.push({ label: `Enderezar ${name} (${fmtMoney(cost)})`, disabled: !near || st.money < cost, fn: () => { st.money -= cost; fixDents(V); this.addMinutes(120); this.audio.cash(); this.toast(`Beto enderezó y alineó ${name}. Las piezas dañadas cámbialas tú (revisa la libreta).`); } });
+    }
     if (T.eng.seized || T.eng.block < 60) {
       html += `<p>"Ese motor ya está muy dañado. Si me la traes aquí, te lo reconstruyo por <b>$6,000</b>."</p>`;
       buttons.push({ label: 'Reconstruir motor ($6,000)', disabled: !nearTruck || st.money < 6000, fn: () => { st.money -= 6000; T.eng.seized = false; T.eng.block = 100; this.addMinutes(240); this.toast('Beto reconstruyó tu motor. ¡Revisa el aceite!'); } });
@@ -1816,15 +1845,13 @@ export class Game {
     this.toast(`¡Se cayó algo ${truck === this.bus ? 'del autobús' : 'de la camioneta'}! (${it.def.name}) Seguramente estaba flojo.`);
     if (s.wheel !== undefined) this.toast('¡Se te zafó una llanta!');
   }
-  crash(truck, impact) {
+  crash(truck, impact, nx = 0, nz = 1) {
     this.audio.thud(Math.min(1, impact / 12));
     if (this._lastCrash && performance.now() - this._lastCrash < 800) return;
     this._lastCrash = performance.now();
-    if (impact > 8) {
-      this.toast('¡Chocaste!');
-      const inst = truck.host.slots.filter((s) => s.item && s.item.bolts.length && s.id !== 'susp');
-      const n = Math.floor(impact / 6);
-      for (let i = 0; i < n && inst.length; i++) { const s = inst[Math.floor(Math.random() * inst.length)]; const b = Math.floor(Math.random() * s.item.bolts.length); s.item.bolts[b] = Math.max(0, s.item.bolts[b] - 2); updateBoltVisual(s.item); }
+    if (impact > 7) {
+      const msg = applyCrash(truck, 'truck', impact, nx, nz);
+      this.toast('¡Chocaste! ' + msg);
       if (impact > 13) { this.state.needs.health -= (impact - 13) * 6; this.toast('Te lastimaste con el golpe.'); }
     }
   }
@@ -1891,7 +1918,14 @@ export class Game {
     const dyn = this.traffic.update(dt, P, T, this.night);
     const Mo = this.moto;
     if (!this.riding) for (const lz of [0.5, -0.5]) { const q = Mo.toWorld(0, lz); dyn.push({ x: q.x, z: q.z, r: 0.42, moto: true }); }
+    this.animals.circles(dyn);
     this.dynamicObstacles = dyn;
+    // claxon (J o el botón en el teléfono) y animales
+    const horn = !!this.input.horn && this.inVehicle;
+    this.audio.horn(horn);
+    const vehs = [{ x: T.pos.x, z: T.pos.z, speed: T.vel.length(), horn: horn && this.driving }, { x: Mo.pos.x, z: Mo.pos.z, speed: Math.abs(Mo.v), horn: horn && this.riding }];
+    if (st.bus?.owned) vehs.push({ x: this.bus.pos.x, z: this.bus.pos.z, speed: this.bus.vel.length(), horn: horn && this.busMode === 'drive' });
+    this.animals.update(dt, P.pos, vehs, horn, this);
     this.bus.circles(dyn);
     this._loadT = (this._loadT || 0) - dt;
     if (this._loadT <= 0) {
@@ -1977,7 +2011,9 @@ export class Game {
     // world
     this.world.update(dt, t, P.pos.x, P.pos.z);
     this.npcs.update(dt, P, st.minutes);
+    this.weather.update(dt, gm, t);
     this.updateSky(st.minutes, dt);
+    this.weather.applySky();
     // audio
     const ex = T.host.slot('escape').item;
     const Bu = this.bus, busNear = Bu.eng.running && Bu.pos.distanceTo(P.pos) < T.pos.distanceTo(P.pos);
@@ -2300,6 +2336,7 @@ export class Game {
       <tr><td>Motor</td><td class="${T.eng.block > 60 ? 'ok' : 'bad'}">${T.eng.seized ? 'desbielado' : Math.round(T.eng.block) + '%'}</td></tr>
       <tr><td>Aceite (última varilla)</td><td class="${st.dip?.truck === undefined ? '' : st.dip.truck > 40 ? 'ok' : 'bad'}">${st.dip?.truck === undefined ? 'revisa la varilla' : oilWord(st.dip.truck)}</td></tr>
       <tr><td>Kilometraje</td><td>${(T.km || 0).toFixed(1)} km</td></tr>
+      <tr><td>Carrocería</td><td class="${bodyPct(T) > 85 ? 'ok' : 'warn'}">${bodyPct(T)}%${dentTotal(T) > 0.04 ? ' (Beto la endereza)' : ''}</td></tr>
       </table>
       <h4>Notas del abuelo</h4><ul class="hand">
       <li>Las llaves las dejé con la ropa, en el cajón.</li>
@@ -2312,7 +2349,7 @@ export class Game {
     } else if (tab === 'jobs') {
       const d = st.deliveries.map((q) => `<li>Paquete para <b>${esc(q.dest)}</b> · ${fmtMoney(q.pay)}</li>`).join('') || '<li>Ninguno. Pide en la paquetería de San Isidro.</li>';
       const s = st.septic.map((q) => `<li>Fosa en <b>${esc(q.dest)}</b> · ${q.done ? 'vaciada, falta descargar' : '~' + q.amount + '%'}</li>`).join('') || '<li>Ninguna. Habla con el Ing. Mendoza en la planta.</li>';
-      body = `<div class="cols"><div><h4>Paquetes</h4><ul>${d}</ul><h4>Fosas sépticas</h4><ul>${s}</ul></div><div>
+      body = `<p class="hand"><b>Pronóstico (radio):</b> hoy ${forecast(this.day - 1)} Mañana: ${forecast(this.day).replace('Se espera', 'se espera').replace('Despejado', 'despejado')}</p><div class="cols"><div><h4>Paquetes</h4><ul>${d}</ul><h4>Fosas sépticas</h4><ul>${s}</ul></div><div>
       <h4>Taller Hermanos Ríos</h4><ul><li>${st.taller ? esc(st.taller.title) + ' · ' + fmtMoney(st.taller.pay) : 'Sin trabajo. Habla con Beto.'}</li></ul>
       <h4>Leña</h4><ul><li>Troncos en tu patio: ${st.logs}. Don Chuy paga $140 el atado.</li></ul>
       ${this.busJobsHtml()}
@@ -2336,6 +2373,9 @@ export class Game {
       <li><b>Desgaste:</b> las piezas se gastan con los kilómetros (bujías, filtros, banda, mangueras, llantas...). Gastadas fallan: el motor tiembla, chilla la banda, gotea, agarra menos. En la libreta ves cuáles están gastadas; apuntándoles ves su vida en %.</li>
       <li><b>Aceite:</b> se ensucia con el uso. Revisa la varilla (E en la tapa del aceite): negro = toca cambio. Cambio: quita el tapón del cárter, que se vacíe, ponlo de nuevo con filtro nuevo y échale aceite. Aceite muy sucio daña el motor.</li>
       <li><b>Fugas:</b> empaques, tapón, filtro, mangueras o radiador gastados gotean: verás un charco abajo (negro aceite, verde anticongelante). Cambia la pieza.</li>
+      <li><b>Lluvia y lodo:</b> en verano llueve seguido por la tarde (el pronóstico está en la pestaña Trabajos). Con el piso mojado se agarra menos (frena con tiempo) y la tierra y el pasto se hacen lodo: las llantas patinan y te puedes atascar. Con llantas todo terreno sales mejor; el autobús, mejor por lo pavimentado.</li>
+      <li><b>Choques:</b> según dónde pegues se dañan las piezas de esa zona (frente: radiador, mangueras, banda, batería; atrás y lados: llantas, escape, tanque). La carrocería se abolla y puede irse de lado: Beto la endereza en el taller. Las piezas dañadas las cambias tú.</li>
+      <li><b>Animales:</b> en los ranchos hay vacas, burros y gallinas; a veces se cruzan el camino y se quedan parados. Toca el claxon (J) para que se quiten. Si atropellas una vaca o un burro, el dueño te cobra.</li>
       <li><b>Afinación:</b> con la llave (2), E en el carburador (mezcla) o en el distribuidor (tiempo), con el motor prendido. Mezcla rica = humo negro y gasta más; pobre = jalonea y se calienta. Tiempo adelantado = pistonea (daña el motor); atrasado = sin fuerza. Afinado se oye parejo.</li></ol>
       <h4>Autobús (diésel, motor atrás)</h4><ol>
       <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>

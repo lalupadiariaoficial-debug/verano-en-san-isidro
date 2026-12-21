@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { box, cyl, M, Batcher } from './batch.js';
 import { labelTex } from './textures.js';
 import { Wear, partQ } from './wear.js';
+import { alignPull } from './damage.js';
 import { PartHost, BUS_SLOTS, updateBoltVisual } from './parts.js';
 import { beamMesh, glowSprite, NIGHT } from './lights.js';
 import { clamp } from './util.js';
@@ -520,7 +521,8 @@ export class Bus {
     if (this.jackCorner < 0 && this.jackH <= 0.001) this.jackH = 0;
     const speedAbs = this.vel.length();
     const steerMax = Math.min(0.6 / (1 + speedAbs * 0.05), Math.atan((WB * 7) / Math.max(1, speedAbs * speedAbs)));
-    this.steer += (steerIn * steerMax - this.steer) * Math.min(1, dt * 4);
+    const pull = driving && speedAbs > 2 ? alignPull(this) : 0;
+    this.steer += (steerIn * steerMax + pull - this.steer) * Math.min(1, dt * 4);
     const fwd = new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw));
     const left = new THREE.Vector2(Math.cos(this.yaw), -Math.sin(this.yaw));
     let vf = this.vel.dot(fwd), vl = this.vel.dot(left);
@@ -560,7 +562,10 @@ export class Bus {
     const brakeF = 70000 * brake + (this.handbrake ? 60000 : 0);
     if (Math.abs(vf) > 0.3) F -= Math.sign(vf) * brakeF;
     else if (brakeF > 0 && Math.abs(F) < brakeF) { F = 0; vf *= 0.5; }
-    const crr = grass ? 0.03 : 0.012;
+    const wet = W.wet || 0, mud = grass ? wet * (surf === 0 ? 1 : 0.6) : 0;
+    const crr = (grass ? 0.03 : 0.012) * (1 + mud * 3);
+    const Fmax = (grass ? 0.7 - mud * 0.45 : 0.95 - wet * 0.2) * mass * 9.81;
+    if (Math.abs(F) > Fmax && throttle > 0.3) { F = Math.sign(F) * Fmax; if (mud > 0.4 && Math.abs(vf) < 3) game.warnOnce?.('bmudspin', 'El autobús patina en el lodo: es muy pesado para el pasto mojado. Busca el camino pavimentado.', 20); }
     F -= Math.sign(vf) * crr * mass * 9.81 * (Math.abs(vf) > 0.05 ? 1 : 0);
     F -= 4.0 * vf * Math.abs(vf);
     const missing = wheelsIn.filter((w) => !w).length;
@@ -576,7 +581,7 @@ export class Bus {
       vl += aLat * dt;
       const wg = this.host.slot('wFL').item?.def.grip || 1;
       const tq = ['wFL', 'wFR', 'wRL', 'wRR'].reduce((a, id) => a + (this.host.slot(id).item ? Math.min(1, 0.55 + this.host.slot(id).item.cond / 100) : 1), 0) / 4;
-      let grip = (grass ? 4.5 : 8) * wg * tq;
+      let grip = (grass ? 4.5 : 8) * wg * tq * (1 - (grass ? mud * 0.5 : wet * 0.25));
       if (this.handbrake && Math.abs(vf) > 3) grip = 1.2;
       vl *= Math.exp(-grip * dt);
       const frontOk = wheelsIn[0] && wheelsIn[1];
@@ -681,7 +686,7 @@ export class Bus {
       for (const o of game.dynamicObstacles || []) {
         if (o.bus) continue;
         const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz);
-        if (d < r + o.r && d > 1e-4) this.push(dx / d, dz / d, r + o.r - d, game);
+        if (d < r + o.r && d > 1e-4) { if (o.animal) game.onAnimalHit?.(o.animal, this.vel.length()); this.push(dx / d, dz / d, r + o.r - d, game); }
       }
       if (T) for (const tz of [1.6, 0, -1.6]) {
         const p = T.toWorld(0, tz), dx = cx - p.x, dz = cz - p.z, d = Math.hypot(dx, dz);
@@ -692,7 +697,7 @@ export class Bus {
   push(nx, nz, pen, game) {
     this.pos.x += nx * pen; this.pos.z += nz * pen;
     const vn = this.vel.x * nx + this.vel.y * nz;
-    if (vn < 0) { this.vel.x -= nx * vn * 1.2; this.vel.y -= nz * vn * 1.2; if (-vn > 4) game.busCrash(-vn); }
+    if (vn < 0) { this.vel.x -= nx * vn * 1.2; this.vel.y -= nz * vn * 1.2; if (-vn > 4) game.busCrash(-vn, nx, nz); }
   }
   // círculos para que la camioneta, la moto y la gente choquen con el autobús
   circles(out) { for (const lz of [3.75, 1.9, 0, -1.9, -3.75]) { const p = this.toWorld(0, lz); out.push({ x: p.x, z: p.z, r: 1.25, bus: true }); } return out; }
@@ -720,7 +725,7 @@ export class Bus {
 
   serialize() {
     return {
-      pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized }, km: this.km,
+      pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized }, km: this.km, dent: this.dent,
       blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights, setT: this.setT, fan: this.fan, front: !!this.host.frontOpen, locked: this.locked, fv: 1,
     };
   }
@@ -728,7 +733,7 @@ export class Bus {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng, { running: false, rpm: 0, auto: 1 });
     if (d.fluids.oilQ === undefined) delete this.fluids.oilQ;
     this._snap = true; this.vel.set(0, 0);
-    this.blocks = d.blocks; this.km = d.km || 0; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
+    this.blocks = d.blocks; this.km = d.km || 0; this.dent = d.dent || { front: 0, rear: 0, left: 0, right: 0 }; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
     this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights; this.setT = d.setT ?? 22; this.fan = !!d.fan;
     this.host.frontOpen = !!d.front; this.locked = !!d.locked && !this.doorsOpen;
     this.ignition = false;

@@ -5,6 +5,7 @@ import { BUS_F, BUS_SEATS, BUS_DOORS, BUS_TANK, BUS_OIL, BUS_COOL, BUS_HX, BUS_H
 import { makePerson } from './npc.js';
 import { BOLT_MAX, updateBoltVisual, DEFS } from './parts.js';
 import { clamp, fmtMoney, fmtTime } from './util.js';
+import { applyCrash } from './damage.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -368,15 +369,12 @@ export const BusGame = {
     this.toast(`Anoche te sacaron ${l} L de diésel del autobús porque lo dejaste abierto. Ciérralo con llave (la chapa junto a la puerta).`);
   },
 
-  busCrash(impact) {
+  busCrash(impact, nx = 0, nz = 1) {
     this.audio.thud(Math.min(1, impact / 10));
     if (this._lastBC && performance.now() - this._lastBC < 800) return;
     this._lastBC = performance.now();
     if (impact > 6) {
-      this.toast('¡Chocaste el autobús!');
-      const H = this.bus.host, inst = H.slots.filter((s) => s.item && s.item.bolts.length && s.id !== 'b_susp');
-      const n = Math.floor(impact / 6);
-      for (let i = 0; i < n && inst.length; i++) { const s = inst[Math.floor(Math.random() * inst.length)]; const b = Math.floor(Math.random() * s.item.bolts.length); s.item.bolts[b] = Math.max(0, s.item.bolts[b] - 2); updateBoltVisual(s.item); }
+      this.toast('¡Chocaste el autobús! ' + applyCrash(this.bus, 'bus', impact, nx, nz));
       const tr = this.state.bus.trip;
       if (tr && this.busPaxAboard()) { tr.mood = Math.max(0, tr.mood - impact * 2); this.toast('¡Los pasajeros gritan del susto!'); }
       if (impact > 12 && this.busMode === 'drive') { this.state.needs.health -= (impact - 12) * 5; }

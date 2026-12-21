@@ -100,6 +100,46 @@ export class Audio {
       this.pourSrc = s;
     } else if (!on && this.pourSrc) { this.pourSrc.stop(); this.pourSrc = null; }
   }
+  // lluvia: ruido filtrado, el volumen sigue a la intensidad
+  rain(level) {
+    if (!this.ok) return;
+    if (!this.rGain) {
+      const ctx = this.ctx, s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter();
+      s.buffer = this.noise; s.loop = true; hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 6000;
+      this.rGain = ctx.createGain(); this.rGain.gain.value = 0;
+      s.connect(hp); hp.connect(lp); lp.connect(this.rGain); this.rGain.connect(this.master); s.start();
+    }
+    this.rGain.gain.setTargetAtTime(level * 0.22, this.ctx.currentTime, 0.5);
+  }
+  thunder(vol = 0.7) {
+    if (!this.ok) return;
+    const ctx = this.ctx, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+    s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(380, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 3);
+  }
+  // animales: mugido, rebuzno, cacareo
+  animal(kind, vol = 0.25) {
+    if (!this.ok) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (kind === 'chicken') { for (let i = 0; i < 4; i++) setTimeout(() => this.blip(700 + Math.random() * 500, 0.05, 'square', vol * 0.25), i * 90); return; }
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = kind === 'cow' ? 500 : 1200;
+    const dur = kind === 'cow' ? 1.4 : 1.1;
+    if (kind === 'cow') { o.frequency.setValueAtTime(120, t); o.frequency.linearRampToValueAtTime(150, t + 0.5); o.frequency.linearRampToValueAtTime(105, t + dur); }
+    else { for (let i = 0; i < 4; i++) { o.frequency.setValueAtTime(i % 2 ? 260 : 520, t + i * 0.27); } }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  horn(on) {
+    if (!this.ok) return;
+    if (on && !this.hornO) {
+      const ctx = this.ctx, a = ctx.createOscillator(), b = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+      a.type = b.type = 'square'; a.frequency.value = 410; b.frequency.value = 520; f.type = 'lowpass'; f.frequency.value = 1800; g.gain.value = 0.12;
+      a.connect(f); b.connect(f); f.connect(g); g.connect(this.master); a.start(); b.start();
+      this.hornO = [a, b];
+    } else if (!on && this.hornO) { this.hornO.forEach((o) => o.stop()); this.hornO = null; }
+  }
   ambient(dt, night, indoor) {
     if (!this.ok) return;
     // viento suave con ráfagas lentas

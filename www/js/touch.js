@@ -58,6 +58,7 @@ export class Touch {
         <button data-a="phone">Llamadas</button>
         <button data-a="crank" class="crank" hidden>Marcha</button>
         <button data-a="buse" class="buse" hidden>Usar</button>
+        <button data-a="horn" class="horn" hidden>Claxon</button>
       </div>
       <div class="tPad" data-m="foot">
         <button data-a="loosen">Aflojar</button>
@@ -105,6 +106,7 @@ export class Touch {
     this.runOn = false; this.crouchOn = false;
     this.crankBtn = R.querySelector('.tTop .crank');
     this.buseBtn = R.querySelector('.tTop .buse');
+    this.hornBtn = R.querySelector('.tTop .horn');
     this.gas = false; this.brk = false; this.thr = 0; this.brkV = 0;
     const T = () => g.truck;
     const down = {
@@ -130,6 +132,7 @@ export class Touch {
         g.equip(have[(have.indexOf(st.equip) + 1) % have.length]);
       },
       crank: () => { I.key = true; },
+      horn: () => { I.horn = true; },
       ign: () => { const t = T(); t.ignition = !t.ignition; g.audio.click(); if (!t.ignition && t.eng.running) t.eng.running = false; },
       choke: () => { const t = T(); t.eng.choke = !t.eng.choke; g.audio.click(); },
       up: () => T().shiftUp(),
@@ -156,6 +159,7 @@ export class Touch {
       loosen: () => { I.rmb = false; },
       jump: () => { I.jump = false; },
       crank: () => { I.key = false; },
+      horn: () => { I.horn = false; },
       gas: () => { this.gas = false; },
       brk: () => { this.brk = false; },
     };
@@ -279,6 +283,8 @@ export class Touch {
       if (!showCrank) { I.key = false; this.crankBtn.classList.remove('press'); }
     }
     // "Usar" pequeño arriba: solo manejando el autobús; se ilumina al apuntar a un botón
+    const showHorn = mode !== 'foot';
+    if (this.hornBtn.hidden === showHorn) { this.hornBtn.hidden = !showHorn; if (!showHorn) I.horn = false; }
     const showUse = mode === 'bus';
     if (this.buseBtn.hidden === showUse) this.buseBtn.hidden = !showUse;
     if (showUse) { const tg = g.target, on = !!(tg && tg.kind === 'hit' && (tg.hit.key === 'busdoorbtn' || tg.hit.key === 'busac')); if (this.buseBtn.classList.contains('on') !== on) this.buseBtn.classList.toggle('on', on); }
