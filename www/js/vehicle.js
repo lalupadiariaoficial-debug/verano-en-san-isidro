@@ -4,6 +4,7 @@ import { box, cyl, M } from './batch.js';
 import { labelTex } from './textures.js';
 import { PartHost, TRUCK_SLOTS, SEDAN_SLOTS, BOLT_MAX, DEFS, updateBoltVisual } from './parts.js';
 import { clamp, lerp } from './util.js';
+import { Wear, partQ, tuneFactor, tuneMix, tuneTim } from './wear.js';
 
 function mk(parent, g, m, x, y, z, rx = 0, ry = 0, rz = 0, shadow = true) {
   const o = new THREE.Mesh(g, m);
@@ -66,6 +67,8 @@ export class Truck {
     this.jackCorner = -1; this.jackH = 0; this.jackTarget = 0;
     this.tank = 0; // septic tank fill %
     this.lastWarn = {};
+    this.km = 0;
+    this.wear = new Wear(this, 'truck');
     this._n = new THREE.Vector3();
   }
 
@@ -252,8 +255,9 @@ export class Truck {
   // ---------- engine ----------
   engineStatus() {
     const H = this.host;
-    const plugs = ['bujia1', 'bujia2', 'bujia3', 'bujia4'].filter((id) => H.ok(id)).length;
-    const spark = H.ok('distribuidor') && H.ok('cables') ? plugs : 0;
+    // bujías gastadas cuentan a medias (el motor falla)
+    const plugs = ['bujia1', 'bujia2', 'bujia3', 'bujia4'].reduce((a, id) => a + partQ(H, id), 0);
+    const spark = H.ok('distribuidor') && H.ok('cables') ? plugs * Math.min(partQ(H, 'cables'), partQ(H, 'distribuidor')) : 0;
     const bat = H.slot('bateria').item;
     const batOk = bat && H.secure(H.slot('bateria'));
     const charge = bat ? bat.data.charge : 0;
@@ -269,7 +273,8 @@ export class Truck {
     const carb = H.slot('carb').item, ex = H.slot('escape').item;
     if (carb) p *= carb.def.power || 1;
     if (ex && H.ok('escape')) p *= ex.def.power || 1;
-    if (!H.ok('filtro_aire')) p *= 0.9;
+    p *= H.ok('filtro_aire') ? 0.85 + 0.15 * partQ(H, 'filtro_aire') : 0.9;
+    p *= tuneFactor(H);
     if (!H.ok('escape_mult')) p *= 0.85;
     if (this.eng.choke && this.eng.temp > 50) p *= 0.75;
     return p;
@@ -283,6 +288,7 @@ export class Truck {
     if (!H.ok('filtro_aceite') && this.fluids.oil > 0) { this.fluids.oil = Math.max(0, this.fluids.oil - (e.running ? 0.35 : 0.08) * dt); warn('oilleak2', 'Gotea aceite donde va el filtro de aceite.'); }
     if (!H.ok('radiador') && this.fluids.coolant > 0) { this.fluids.coolant = 0; warn('coolleak', 'El anticongelante se fue directo al suelo: falta el radiador o está flojo.'); }
     if ((!H.ok('manguera_sup') || !H.ok('manguera_inf')) && this.fluids.coolant > 0) { this.fluids.coolant = Math.max(0, this.fluids.coolant - 0.6 * dt); warn('hoseleak', 'Se sale el anticongelante por las mangueras.'); }
+    this.wear.tick(dt, game, e.rpm / 5000);
     const bat = st.bat;
     // ignition drain
     if (bat && st.batOk && this.ignition && !e.running) bat.data.charge = Math.max(0, bat.data.charge - (this.lights ? 0.25 : 0.03) * dt);
@@ -308,7 +314,8 @@ export class Truck {
           const fuelOk = st.fuelSys && this.fluids.fuel > 0.05 && bad < 0.12;
           if (st.spark >= 2 && fuelOk && st.compress) {
             const cold = e.temp < 45;
-            const p = cold ? (e.choke ? 0.6 : 0.15) : e.choke ? 0.3 : 0.75;
+            const tune = Math.max(0.35, 1 - 0.05 * (Math.abs(tuneMix(H)) + Math.abs(tuneTim(H))));
+            const p = (cold ? (e.choke ? 0.6 : 0.15) : e.choke ? 0.3 : 0.75) * tune * Math.min(1, st.spark / 3.6);
             if (Math.random() < p) { e.running = true; e.rpm = 1200; game.audio?.crank(false); game.toast(st.spark < 4 ? 'Arrancó... pero tiembla, le falla un cilindro.' : '¡Arrancó!'); }
           } else {
             if (!fuelOk) warn('nofuel', bad >= 0.12 && st.fuelSys && this.fluids.fuel > 0.05 ? 'Gira pero no arranca: el tanque tiene diésel. Vacía el tanque (E en el tapón de la gasolina).' : 'Gira pero no arranca: no le llega gasolina.', 4);
@@ -329,7 +336,10 @@ export class Truck {
       else if (!st.compress) stall = e.seized ? '¡El motor se desbieló!' : 'El motor se apagó: perdió compresión.';
       if (stall !== null) { e.running = false; if (stall) game.toast(stall); return; }
       // temperature
-      const heat = 0.35 + (e.rpm / 5000) * 1.6 * (0.4 + throttle);
+      const mix = tuneMix(H), tim = tuneTim(H);
+      const heat = 0.35 + (e.rpm / 5000) * 1.6 * (0.4 + throttle) + 0.05 * Math.max(0, -mix) + 0.05 * Math.max(0, -tim);
+      if (tim >= 3 && throttle > 0.6 && e.rpm > 2000) warn('knock', '¡Tin-tin-tin! El motor pistonea al acelerar: el tiempo del distribuidor está muy adelantado.', 25);
+      if (this.fluids.oilQ < 20 && this.fluids.oil > 0.5) warn('dirtyoil', 'Se prendió el foco del aceite: está muy sucio. Cambia aceite y filtro antes de que se dañe el motor.', 60);
       const cool = st.cooling ? Math.max(0, (e.temp - 82) * 0.12) : 0.02 * (e.temp - 25);
       e.temp += (heat - cool) * dt;
       if (e.temp > 112) {
@@ -346,11 +356,12 @@ export class Truck {
       }
       // charging
       if (bat) {
-        if (H.ok('alternador') && H.ok('banda')) bat.data.charge = Math.min(100, bat.data.charge + 0.5 * dt);
+        if (H.ok('alternador') && H.ok('banda')) bat.data.charge = Math.min(100, bat.data.charge + 0.5 * dt * partQ(H, 'banda'));
         else bat.data.charge = Math.max(0, bat.data.charge - (this.lights ? 0.3 : 0.08) * dt);
       }
       if (!H.ok('banda') || !H.ok('alternador')) warn('charge', 'Se prendió el foco de la batería: no está cargando.', 30);
-      const used = Math.min(this.fluids.fuel, (0.0006 + 0.012 * throttle * (e.rpm / 5000)) * dt);
+      else if (partQ(H, 'banda') < 1 && throttle > 0.5) warn('squeal', '¡Iiiiih! Chilla la banda: ya está gastada, cámbiala antes de que se reviente.', 40);
+      const used = Math.min(this.fluids.fuel, (0.0006 + 0.012 * throttle * (e.rpm / 5000)) * dt * (1 + 0.07 * Math.max(0, mix)));
       if (this.fluids.wrong) this.fluids.wrong = Math.max(0, this.fluids.wrong - used * this.badFuel());
       this.fluids.fuel -= used;
     }
@@ -439,7 +450,9 @@ export class Truck {
       if (Math.abs(vf) < 0.3 && (this.handbrake || brake) && Math.abs(aSlope) < 3.5 && !throttle) { a = 0; vf *= 0.8; }
       vf += a * dt;
       vl += aLat * dt;
-      let grip = grass ? (tt ? 7 : 5) : 9;
+      // llantas lisas agarran menos
+      const tq = ['wFL', 'wFR', 'wRL', 'wRR'].reduce((a, id) => a + (this.host.slot(id).item ? Math.min(1, 0.55 + this.host.slot(id).item.cond / 100) : 1), 0) / 4;
+      let grip = (grass ? (tt ? 7 : 5) : 9) * tq;
       if (this.handbrake && Math.abs(vf) > 3) grip = 1.4;
       vl *= Math.exp(-grip * dt);
       // yaw
@@ -577,12 +590,13 @@ export class Truck {
   badFuel() { const F = this.fluids; return F.fuel > 0.05 ? (F.wrong || 0) / F.fuel : 0; }
 
   serialize() {
-    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
+    return { pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, gasket: this.eng.gasket, block: this.eng.block, seized: this.eng.seized, choke: this.eng.choke }, blocks: this.blocks, km: this.km, tank: this.tank, paint: '#' + this.paint.color.getHexString(), hood: this.host.hoodOpen, hb: this.handbrake, frontOff: this.frontOff };
   }
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng);
+    if (d.fluids.oilQ === undefined) delete this.fluids.oilQ;
     this._snap = true; this.vel.set(0, 0);
-    this.blocks = d.blocks; this.tank = d.tank || 0; this.setPaint(d.paint); this.host.hoodOpen = d.hood; this.handbrake = d.hb ?? true;
+    this.blocks = d.blocks; this.km = d.km || 0; this.tank = d.tank || 0; this.setPaint(d.paint); this.host.hoodOpen = d.hood; this.handbrake = d.hb ?? true;
     this.setFront(!!d.frontOff);
   }
 }

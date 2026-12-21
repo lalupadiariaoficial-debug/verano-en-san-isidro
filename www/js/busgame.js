@@ -296,8 +296,8 @@ export const BusGame = {
         return true;
       }
       case 'busfuel': if (B.locked) { this.toast('El tapón del diésel tiene llave: abre el autobús primero.'); return true; } this.drainTankMenu('bus'); return true;
-      case 'busoil': this.toast(`Aceite del autobús: ${B.fluids.oil.toFixed(1)} / ${BUS_OIL} L. Mantén clic con la botella de aceite.`); return true;
-      case 'buscool': this.toast(`Anticongelante: ${B.fluids.coolant.toFixed(1)} / ${BUS_COOL} L. Mantén clic con el anticongelante.`); return true;
+      case 'busoil': this.checkFluid(B, 'oil'); return true;
+      case 'buscool': this.checkFluid(B, 'coolant'); return true;
       case 'corralon': this.corralonMenu(); return true;
     }
     return false;

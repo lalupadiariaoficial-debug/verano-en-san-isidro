@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { box, cyl, M, Batcher } from './batch.js';
 import { labelTex } from './textures.js';
+import { Wear, partQ } from './wear.js';
 import { PartHost, BUS_SLOTS, updateBoltVisual } from './parts.js';
 import { beamMesh, glowSprite, NIGHT } from './lights.js';
 import { clamp } from './util.js';
@@ -81,6 +82,8 @@ export class Bus {
     this.setT = 22; this.fan = false; // clima: temperatura deseada y ventiladores de recirculación
     this.bump = 0; this.comfort = 1;
     this.lastWarn = {};
+    this.km = 0;
+    this.wear = new Wear(this, 'bus');
     this._n = new THREE.Vector3();
     this.onPartsChanged();
   }
@@ -389,7 +392,7 @@ export class Bus {
   // ---------------- motor ----------------
   engineStatus() {
     const H = this.host;
-    const inj = [1, 2, 3, 4].filter((i) => H.ok('b_iny' + i)).length;
+    const inj = [1, 2, 3, 4].reduce((a, i) => a + partQ(H, 'b_iny' + i), 0);
     const bat = H.slot('bateria').item;
     const batOk = bat && H.secure(H.slot('bateria'));
     const charge = bat ? bat.data.charge : 0;
@@ -403,6 +406,7 @@ export class Bus {
   powerFactor(st) {
     const t = this.host.slot('b_turbo').item;
     let p = st.inj / 4;
+    p *= 0.8 + 0.2 * partQ(this.host, 'b_filtro_diesel');
     p *= t && this.host.ok('b_turbo') ? t.def.power || 1 : 0.6;
     return p;
   }
@@ -414,6 +418,8 @@ export class Bus {
     if (!H.ok('filtro_aceite') && this.fluids.oil > 0) { this.fluids.oil = Math.max(0, this.fluids.oil - (e.running ? 0.4 : 0.1) * dt); warn('boil', 'Gotea aceite del motor del autobús (falta el filtro de aceite o está flojo).'); }
     if (!H.ok('b_radiador') && this.fluids.coolant > 0) { this.fluids.coolant = 0; warn('bcool', 'El anticongelante se tiró: falta el radiador del autobús o está flojo.'); }
     if (!H.ok('b_mangueras') && this.fluids.coolant > 0) { this.fluids.coolant = Math.max(0, this.fluids.coolant - 0.6 * dt); warn('bhose', 'Se sale el anticongelante por las mangueras del autobús.'); }
+    this.wear.tick(dt, game, e.rpm / 2400);
+    if (this.fluids.oilQ < 20 && this.fluids.oil > 1 && e.running) warn('bdirty', 'Foco del aceite del autobús: está muy sucio. Cambia aceite y filtro.', 60);
     const bat = st.bat;
     const cabinOn = this.lights || (this.doorsOpen && NIGHT.u.value > 0.3);
     if (bat && st.batOk && this.ignition && !e.running) bat.data.charge = Math.max(0, bat.data.charge - (cabinOn ? 0.2 : 0.03) * dt);
@@ -437,7 +443,7 @@ export class Bus {
           const bad = this.badFuel();
           const fuelOk = st.fuelSys && this.fluids.fuel > 0.1 && bad < 0.12;
           if (st.inj >= 2 && fuelOk && st.compress) {
-            if (Math.random() < 0.6) { e.running = true; e.rpm = 800; game.audio?.crank(false); game.toast(st.inj < 4 ? 'Arrancó el diésel... pero cascabelea, le falta un inyector.' : '¡Arrancó el autobús!'); }
+            if (Math.random() < 0.6) { e.running = true; e.rpm = 800; game.audio?.crank(false); game.toast(st.inj < 4 ? 'Arrancó el diésel... pero cascabelea, le falla un inyector.' : '¡Arrancó el autobús!'); }
           } else if (!fuelOk) warn('bnofuel', bad >= 0.12 && st.fuelSys && this.fluids.fuel > 0.1 ? 'Gira pero no arranca: le echaste gasolina al diésel. Vacía el tanque (E en el tapón del tanque).' : 'Gira pero no arranca: no le llega diésel (tanque o filtro de diésel).', 4);
           else if (st.inj < 2) warn('bnoinj', 'Gira pero no arranca: faltan inyectores.', 4);
           else warn('bnocomp', 'Gira pero no arranca: no tiene compresión (culata/empaque).', 4);
@@ -467,7 +473,7 @@ export class Bus {
         if (e.block <= 0) { e.seized = true; e.running = false; game.toast('¡El motor del autobús se desbieló por falta de aceite!'); }
       }
       if (bat) {
-        if (H.ok('b_alternador') && H.ok('b_banda')) bat.data.charge = Math.min(100, bat.data.charge + 0.5 * dt);
+        if (H.ok('b_alternador') && H.ok('b_banda')) bat.data.charge = Math.min(100, bat.data.charge + 0.5 * dt * partQ(H, 'b_banda'));
         else bat.data.charge = Math.max(0, bat.data.charge - (cabinOn ? 0.25 : 0.08) * dt);
       }
       if (!H.ok('b_banda') || !H.ok('b_alternador')) warn('bcharge', 'Foco de la batería prendido: el autobús no está cargando (alternador o banda).', 30);
@@ -569,7 +575,8 @@ export class Bus {
       vf += a * dt;
       vl += aLat * dt;
       const wg = this.host.slot('wFL').item?.def.grip || 1;
-      let grip = (grass ? 4.5 : 8) * wg;
+      const tq = ['wFL', 'wFR', 'wRL', 'wRR'].reduce((a, id) => a + (this.host.slot(id).item ? Math.min(1, 0.55 + this.host.slot(id).item.cond / 100) : 1), 0) / 4;
+      let grip = (grass ? 4.5 : 8) * wg * tq;
       if (this.handbrake && Math.abs(vf) > 3) grip = 1.2;
       vl *= Math.exp(-grip * dt);
       const frontOk = wheelsIn[0] && wheelsIn[1];
@@ -713,14 +720,15 @@ export class Bus {
 
   serialize() {
     return {
-      pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized },
+      pos: this.pos.toArray(), yaw: this.yaw, fluids: this.fluids, eng: { temp: this.eng.temp, gear: this.eng.gear, block: this.eng.block, seized: this.eng.seized }, km: this.km,
       blocks: this.blocks, paint: '#' + this.paint.color.getHexString(), hatch: this.host.hoodOpen, hb: this.handbrake, lux: this.lux, doors: this.doorsOpen, ac: this.ac, cabinT: this.cabinT, lights: this.lights, setT: this.setT, fan: this.fan, front: !!this.host.frontOpen, locked: this.locked, fv: 1,
     };
   }
   load(d) {
     this.pos.fromArray(d.pos); this.yaw = d.yaw; Object.assign(this.fluids, d.fluids); Object.assign(this.eng, d.eng, { running: false, rpm: 0, auto: 1 });
+    if (d.fluids.oilQ === undefined) delete this.fluids.oilQ;
     this._snap = true; this.vel.set(0, 0);
-    this.blocks = d.blocks; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
+    this.blocks = d.blocks; this.km = d.km || 0; this.setPaint(d.paint === '#9a978a' ? '#ddd6c3' : d.paint); this.host.hoodOpen = !!d.hatch; this.handbrake = d.hb ?? true;
     this.setLux(d.lux); this.doorsOpen = !!d.doors; this.doorAmt = this.doorsOpen ? 1 : 0; this.ac = !!d.ac; this.cabinT = d.cabinT ?? 30; this.lights = !!d.lights; this.setT = d.setT ?? 22; this.fan = !!d.fan;
     this.host.frontOpen = !!d.front; this.locked = !!d.locked && !this.doorsOpen;
     this.ignition = false;

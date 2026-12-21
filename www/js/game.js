@@ -4,6 +4,7 @@ import { World, HALF, N, CELL, LAKE } from './world.js';
 import { initMaterials, M, box, cyl } from './batch.js';
 import { DEFS, BOLT_MAX, ghostFor, updateBoltVisual, itemKg } from './parts.js';
 export const TRAILER_MAX = 120, BED_MAX = 600;
+import { dipstick, coolLevel, oilWord, tuneMix, tuneTim, tuneSymptoms, WORN } from './wear.js';
 import { Items } from './items.js';
 import { Truck, CustomerCar } from './vehicle.js';
 import { Moto, MOTO_TANK } from './moto.js';
@@ -232,8 +233,9 @@ export class Game {
     put('tapon', 'table', 0.3, 0.1);
     put('gato', 'garageFloorL', -0.2, -1.6, 0.3);
     put('camilla', 'garageFloorL', 0.15, -0.3, 0.1);
-    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true;
+    this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true; this.state.flags.fase1 = true;
     put('hacha', 'chop', 0, 0, 0.5);
+    this.truck.fluids.oilQ = undefined; this.bus.fluids.oilQ = undefined; this.truck.km = 0; this.bus.km = 0; this.initWear();
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
     this.player.yaw = S.playerStart.ry + Math.PI; this.player.pitch = 0;
     this.driving = false; this.riding = false; this.under = null; this.busMode = null;
@@ -407,9 +409,49 @@ export class Game {
       }
     }
     if (!fl.readyAll1) { fl.readyAll1 = true; this.makeAllReady(); }
+    if (!fl.fase1) { fl.fase1 = true; this.initWear(); setTimeout(() => this.toast('Nuevo: las piezas se gastan con los kilómetros, el aceite se ensucia y la camioneta se desafina. Revisa la varilla (E en la tapa del aceite) y afina con la llave en el carburador y el distribuidor.'), 3500); }
     this.toast('Partida cargada.');
     return true;
   }
+  // Fase 1: las piezas viejas del abuelo vienen desafinadas; el aceite ya está usado
+  initWear() {
+    for (const it of this.items.all.values()) {
+      if (it.def.kind === 'carb' && it.data.mix === undefined) it.data.mix = it.loc.t === 'slot' ? 2 : 1 + Math.floor(Math.random() * 3);
+      if (it.def.kind === 'distribuidor' && it.data.tim === undefined) it.data.tim = it.loc.t === 'slot' ? -2 : -1 - Math.floor(Math.random() * 2);
+    }
+    if (this.truck.fluids.oilQ === undefined) this.truck.fluids.oilQ = 70;
+    if (this.bus.fluids.oilQ === undefined) this.bus.fluids.oilQ = 90;
+  }
+
+  // afinar con la llave: mezcla del carburador o tiempo del distribuidor
+  tuneMenu(id) {
+    const T = this.truck, it = T.host.slot(id).item, isCarb = id === 'carb', key = isCarb ? 'mix' : 'tim';
+    const show = () => {
+      const run = T.eng.running;
+      const v = it.data[key] || 0;
+      const idle = Math.round(850 - 35 * Math.abs(tuneMix(T.host)) - 25 * Math.abs(tuneTim(T.host)) + (Math.random() - 0.5) * 60 * (Math.abs(tuneMix(T.host)) + Math.abs(tuneTim(T.host))));
+      const marks = Array.from({ length: 11 }, (_, i) => (i - 5 === v ? '●' : '·')).join(' ');
+      const sym = run ? tuneSymptoms(T.host).map((x) => `<li>${x}</li>`).join('') : '<li>Prende el motor para oír cómo trabaja (déjalo en neutral).</li>';
+      this.modal(isCarb ? 'Afinar el carburador (tornillo de mezcla)' : 'Afinar el distribuidor (tiempo de encendido)', `<p>${isCarb ? 'Gira el tornillo de mezcla: hacia <b>Rica</b> le entra más gasolina, hacia <b>Pobre</b> menos.' : 'Gira el distribuidor: hacia <b>Adelantar</b> la chispa salta antes, hacia <b>Atrasar</b> después.'}</p>
+        <p style="font-family:monospace;font-size:18px;text-align:center">${isCarb ? 'Pobre' : 'Atrasar'} &nbsp; ${marks} &nbsp; ${isCarb ? 'Rica' : 'Adelantar'}</p>
+        ${run ? `<p>Ralentí: <b>${idle} rpm</b></p>` : ''}<ul>${sym}</ul><p><small>Afinado se oye parejo, gasta menos y tiene más fuerza. Con los kilómetros se vuelve a mover un poco.</small></p>`, [
+        { label: isCarb ? '◀ Pobre' : '◀ Atrasar', fn: () => { it.data[key] = Math.max(-5, v - 1); this.audio.ratchet(); show(); return true; } },
+        { label: isCarb ? 'Rica ▶' : 'Adelantar ▶', fn: () => { it.data[key] = Math.min(5, v + 1); this.audio.ratchet(); show(); return true; } },
+        { label: 'Listo', primary: true },
+      ]);
+    };
+    show();
+  }
+  // varilla del aceite y depósito del anticongelante
+  checkFluid(veh, fl) {
+    const F = veh.fluids, isBus = veh === this.bus, cap = fl === 'oil' ? (isBus ? 8 : 4.5) : isBus ? 10 : 6;
+    if (fl === 'oil') {
+      if (F.oilQ === undefined) F.oilQ = 85;
+      (this.state.dip || (this.state.dip = {}))[isBus ? 'bus' : 'truck'] = Math.round(F.oilQ);
+      this.modal('Varilla del aceite', `<p>${dipstick(F.oil, cap, F.oilQ)}</p><p><small>Nivel: ${F.oil.toFixed(1)} de ${cap} L. Para cambiarlo: quita el tapón del cárter${isBus ? ' / el filtro' : ''}, deja que se vacíe, pon filtro nuevo y échale aceite nuevo.</small></p>`, [{ label: 'Cerrar', primary: true }]);
+    } else this.toast(`${coolLevel(F.coolant, cap)} (${F.coolant.toFixed(1)} de ${cap} L). Mantén clic con el anticongelante para echarle.`);
+  }
+
   // solo una vez, en partidas que ya existían: autobús comprado y armado, y la camioneta armada
   makeAllReady() {
     const st = this.state, T = this.truck, B = this.bus;
@@ -719,6 +761,7 @@ export class Game {
     if (tg.kind === 'part') {
       if (st.held) { this.toast('Tienes las manos ocupadas.'); return; }
       const { host, slot, item } = tg;
+      if (host === this.truck.host && (slot.id === 'carb' || slot.id === 'distribuidor') && host.secure(slot) && st.equip === 'wrench') { this.tuneMenu(slot.id); return; }
       const deps = host.dependents(slot);
       if (deps.length) { this.toast('Primero quita: ' + deps.map((d) => d.item.def.name).join(', ')); return; }
       if (item.bolts.some((b) => b > 0)) { this.toast('Está atornillada. Afloja todos los tornillos con la llave (2).'); return; }
@@ -981,8 +1024,8 @@ export class Game {
         T.blocks[i] = false; T._snap = false; this.audio.thud(0.4); this.toast('Quitaste el bloque.'); return;
       }
       case 'fuelcap': this.drainTankMenu('truck'); return;
-      case 'oilcap': this.toast(`Aceite: ${T.fluids.oil.toFixed(1)} / 4.5 L. Sostén clic con la botella de aceite.`); return;
-      case 'coolcap': this.toast(`Anticongelante: ${T.fluids.coolant.toFixed(1)} / 6 L. Sostén clic con el anticongelante.`); return;
+      case 'oilcap': this.checkFluid(T, 'oil'); return;
+      case 'coolcap': this.checkFluid(T, 'coolant'); return;
       case 'bed': this.drop(); return;
       case 'sleep': this.sleep(); return;
       case 'logpile': {
@@ -1975,7 +2018,11 @@ export class Game {
             const eng = tg.hit.key === 'busfuel' ? 'diesel' : 'gas', ft = it.data.ft || 'gas';
             this.addFuel(m[2], 'fuel', eng, r, ft);
             if (ft !== eng && !this._wrongWarn) { this._wrongWarn = true; this.toast(`¡Ojo! Ese bidón trae ${this.fuelName(ft)} y este motor es de ${this.fuelName(eng)}.`); }
-          } else m[2][m[0]] += r;
+          } else {
+            // aceite nuevo revuelto con el que quedaba
+            if (m[0] === 'oil') { const F = m[2], q = F.oilQ ?? 85; F.oilQ = (F.oil * q + r * 100) / Math.max(0.001, F.oil + r); }
+            m[2][m[0]] += r;
+          }
           it.data.l -= r; pouring = true;
           if (it.data.l <= 0.01) { it.data.l = 0; delete it.data.ft; }
           $('held').textContent = it.def.name + this.itemExtra(it) + (itemKg(it) >= 1 ? ` · ${Math.round(itemKg(it))} kg` : '');
@@ -2007,8 +2054,9 @@ export class Game {
     } else if (tg.kind === 'part') {
       const tight = tg.item.bolts.filter((b) => b >= BOLT_MAX).length, tot = tg.item.bolts.length;
       const loose = tg.item.bolts.every((b) => b === 0);
-      txt = `${tg.item.def.name}${tot ? ` · tornillos ${tight}/${tot} apretados` : ''}${tg.item.cond < 50 ? ' · GASTADA' : ''}`;
+      txt = `${tg.item.def.name}${tot ? ` · tornillos ${tight}/${tot} apretados` : ''} · vida ${Math.round(tg.item.cond)}%${tg.item.cond < WORN ? ' · GASTADA' : ''}`;
       if (loose && !st.held) txt += '  ·  [E] Retirar';
+      else if (tg.host === this.truck.host && (tg.slot.id === 'carb' || tg.slot.id === 'distribuidor') && tg.host.secure(tg.slot) && !st.held) txt += st.equip === 'wrench' ? `  ·  [E] Afinar ${tg.slot.id === 'carb' ? 'la mezcla' : 'el tiempo'}` : '  ·  saca la llave (2) para afinar';
       else if (st.equip !== 'wrench' && tot) txt += '  ·  saca la llave (2)';
     } else if (tg.kind === 'item') {
       txt = `[E] Tomar ${tg.item.def.name}${this.itemExtra(tg.item)}`;
@@ -2021,6 +2069,8 @@ export class Game {
       else if (k === 'moto' && it && it.def.fluid === 'fuel') txt = `[Mantén clic] Echar ${this.fuelName(it.data.ft || 'gas')} a la moto (${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L)`;
       else if (k === 'moto') txt = `[E] Subirse a la moto · gasolina ${this.moto.fuel.toFixed(1)} / ${MOTO_TANK} L`;
       else if (it && it.def.kind === 'fluid' && ['fuelcap', 'oilcap', 'coolcap'].includes(k)) txt = `[Mantén clic] Verter ${it.def.name} (${it.data.l.toFixed(1)} L)`;
+      else if (k === 'oilcap') txt = '[E] Sacar la varilla del aceite';
+      else if (k === 'coolcap') txt = '[E] Revisar el anticongelante';
       else if (k === 'bed') txt = '[E/G] Dejar en la caja de la camioneta';
       else if (k === 'trailer') txt = this.trailer.hitch === 'moto' ? '[E] Desenganchar el remolque de la moto' : '[E] Jalar el remolque con la mano';
       else if (k === 'front') txt = this.truck.frontOff ? `[E] Poner el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}` : `[E] Quitar el frente (cofre, salpicaderas y parrilla)${st.equip !== 'wrench' ? ' · saca la llave (2)' : ''}`;
@@ -2092,6 +2142,8 @@ export class Game {
       if (T.ignition && !(T.host.ok('alternador') && T.host.ok('banda') && T.eng.running)) ind.push('<i class="red">BAT</i>');
       if (T.host.has('tanque')) ind.push(`<i>TANQUE ${Math.round(T.tank)}%</i>`);
       const cc = this.cargoChip(this.bedKg || 0, BED_MAX); if (cc) ind.push(cc);
+      if (T.ignition && T.fluids.oil >= 1 && (T.fluids.oilQ ?? 85) < 20) ind.push('<i class="amb">ACEITE</i>');
+      ind.push(`<i>${(T.km || 0).toFixed(1)} km</i>`);
       $('ind').innerHTML = ind.join('');
     }
   }
@@ -2230,8 +2282,8 @@ export class Game {
         let state, cls;
         if (!it) { state = 'FALTA'; cls = 'bad'; }
         else if (!H.secure(s)) { state = `floja ${it.bolts.filter((b) => b >= BOLT_MAX).length}/${it.bolts.length}`; cls = 'warn'; }
-        else if (it.cond < 30) { state = 'gastada'; cls = 'warn'; }
-        else { state = 'bien'; cls = 'ok'; }
+        else if (it.cond < WORN) { state = it.cond <= 0 ? 'rota' : `gastada ${Math.round(it.cond)}%`; cls = it.cond <= 0 ? 'bad' : 'warn'; }
+        else { state = it.cond < 60 ? `bien ${Math.round(it.cond)}%` : 'bien'; cls = 'ok'; }
         const name = it ? it.def.name : this.slotName(s);
         return `<tr><td>${esc(name)}</td><td class="${cls}">${state}</td></tr>`;
       }).join('');
@@ -2246,6 +2298,8 @@ export class Game {
       <tr><td>Bloques bajo la camioneta</td><td class="${T.blocks.some((b) => b) ? 'warn' : 'ok'}">${T.blocks.filter((b) => b).length} puestos</td></tr>
       <tr><td>Llaves</td><td class="${st.hasKeys ? 'ok' : 'bad'}">${st.hasKeys ? 'las traes' : 'no las encuentras'}</td></tr>
       <tr><td>Motor</td><td class="${T.eng.block > 60 ? 'ok' : 'bad'}">${T.eng.seized ? 'desbielado' : Math.round(T.eng.block) + '%'}</td></tr>
+      <tr><td>Aceite (última varilla)</td><td class="${st.dip?.truck === undefined ? '' : st.dip.truck > 40 ? 'ok' : 'bad'}">${st.dip?.truck === undefined ? 'revisa la varilla' : oilWord(st.dip.truck)}</td></tr>
+      <tr><td>Kilometraje</td><td>${(T.km || 0).toFixed(1)} km</td></tr>
       </table>
       <h4>Notas del abuelo</h4><ul class="hand">
       <li>Las llaves las dejé con la ropa, en el cajón.</li>
@@ -2278,6 +2332,11 @@ export class Game {
       <li><b>Remolque de la moto:</b> está al lado de la cochera. Apunta a la lanza y usa E para jalarlo; llévalo atrás de la moto y presiona E para engancharlo. Deja cajas y paquetes en la caja del remolque (G).</li>
       <li><b>Camilla:</b> déjala junto a la camioneta y úsala (E) para meterte abajo. Muévete con WASD o la palanca; Espacio (Saltar) para salir.</li>
       <li><b>Arranque:</b> súbete, gira la llave (K), jala el ahogador si está frío (H) y mantén Q para dar marcha.</li></ol>
+      <h4>Mantenimiento</h4><ol>
+      <li><b>Desgaste:</b> las piezas se gastan con los kilómetros (bujías, filtros, banda, mangueras, llantas...). Gastadas fallan: el motor tiembla, chilla la banda, gotea, agarra menos. En la libreta ves cuáles están gastadas; apuntándoles ves su vida en %.</li>
+      <li><b>Aceite:</b> se ensucia con el uso. Revisa la varilla (E en la tapa del aceite): negro = toca cambio. Cambio: quita el tapón del cárter, que se vacíe, ponlo de nuevo con filtro nuevo y échale aceite. Aceite muy sucio daña el motor.</li>
+      <li><b>Fugas:</b> empaques, tapón, filtro, mangueras o radiador gastados gotean: verás un charco abajo (negro aceite, verde anticongelante). Cambia la pieza.</li>
+      <li><b>Afinación:</b> con la llave (2), E en el carburador (mezcla) o en el distribuidor (tiempo), con el motor prendido. Mezcla rica = humo negro y gasta más; pobre = jalonea y se calienta. Tiempo adelantado = pistonea (daña el motor); atrasado = sin fuerza. Afinado se oye parejo.</li></ol>
       <h4>Autobús (diésel, motor atrás)</h4><ol>
       <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>
       <li><b>Motor:</b> abre la tapa trasera (E). Empaque → culata diésel (8 tornillos) → 4 inyectores y el turbo encima. Filtro de diésel, marcha y batería a los lados.</li>
