@@ -15,6 +15,7 @@ import { Moto, MOTO_TANK } from './moto.js';
 import { Trailer, BED as TBED } from './trailer.js';
 import { Bus, BUS_OIL, BUS_COOL, BUS_TANK } from './bus.js';
 import { BusGame, BUS_SHOP } from './busgame.js';
+import { Jobs4, initFase4 } from './jobs4.js';
 import { Touch } from './touch.js';
 import { NightLights } from './lights.js';
 import { Player } from './player.js';
@@ -30,11 +31,11 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const SHOPS = {
-  tienda: { name: 'Abarrotes La Esperanza', items: ['torta', 'tacos', 'pan', 'refresco', 'agua', 'cafe', 'huevos', 'tortillas', 'frijoles', 'carne', 'queso', 'verdura', 'aceite', 'bidon', 'hacha'] },
+  tienda: { name: 'Abarrotes La Esperanza', items: ['torta', 'tacos', 'pan', 'refresco', 'agua', 'cafe', 'huevos', 'tortillas', 'frijoles', 'carne', 'queso', 'verdura', 'cana', 'carnada', 'aceite', 'bidon', 'hacha'] },
   gasolinera: { name: 'Tiendita de la gasolinera', items: ['torta', 'refresco', 'agua', 'cafe', 'aceite', 'anticongelante', 'bidon'] },
   refacciones: {
     name: 'Refacciones El Pistón',
-    items: ['empaque', 'culata', 'tapa', 'bujia', 'cables', 'distribuidor', 'admision', 'carb', 'filtro_aire', 'escape_mult', 'escape', 'bomba_agua', 'alternador', 'banda', 'radiador', 'manguera_sup', 'manguera_inf', 'marcha', 'bateria', 'bomba_gas', 'filtro_aceite', 'tapon', 'llanta', 'aceite', 'anticongelante', 'bidon', 'gato', 'camilla',
+    items: ['empaque', 'culata', 'tapa', 'bujia', 'cables', 'distribuidor', 'admision', 'carb', 'filtro_aire', 'escape_mult', 'escape', 'bomba_agua', 'alternador', 'banda', 'radiador', 'manguera_sup', 'manguera_inf', 'marcha', 'bateria', 'bomba_gas', 'filtro_aceite', 'tapon', 'llanta', 'aceite', 'anticongelante', 'bidon', 'gato', 'camilla', 'cadena',
       'carb_doble', 'escape_dep', 'llanta_tt', 'susp_alta', 'faros', 'tanque', 'pintura_roja', 'pintura_azul', 'pintura_verde', 'pintura_negra', 'pintura_blanca'],
   },
 };
@@ -240,7 +241,8 @@ export class Game {
     put('gato', 'garageFloorL', -0.2, -1.6, 0.3);
     put('camilla', 'garageFloorL', 0.15, -0.3, 0.1);
     this.state.flags.jackGiven = true; this.state.flags.creeperGiven = true; this.state.flags.readyAll1 = true; this.state.flags.fase1 = true; this.state.flags.fase3 = true;
-    initLife(this.state);
+    initLife(this.state); initFase4(this.state); this.state.flags.fase4 = true;
+    this.endFishing(); this.buildTow();
     put('hacha', 'chop', 0, 0, 0.5);
     this.truck.fluids.oilQ = undefined; this.bus.fluids.oilQ = undefined; this.truck.km = 0; this.bus.km = 0; this.initWear();
     this.player.pos.set(S.playerStart.x, S.playerStart.y, S.playerStart.z);
@@ -416,7 +418,9 @@ export class Game {
       }
     }
     if (!fl.readyAll1) { fl.readyAll1 = true; this.makeAllReady(); }
-    initLife(this.state);
+    initLife(this.state); initFase4(this.state);
+    this.endFishing(); this.buildTow();
+    if (!fl.fase4) { fl.fase4 = true; setTimeout(() => this.toast('Nuevo: tablero de avisos en la plaza (mudanzas y pacas), grúa con Beto, lotería y raspaditos con Doña Lupe, y pesca en la presa (caña y carnada en la tienda).'), 7500); }
     if (!fl.fase3) { fl.fase3 = true; setTimeout(() => this.toast('Nuevo: ahora te ensucias (báñate en casa), cocinas en la estufa con lo del refri, llegan recibos de luz y agua cada semana y hay un temazcal en El Ocotal. Mira la pestaña Casa de la libreta.'), 5000); }
     if (!fl.fase1) { fl.fase1 = true; this.initWear(); setTimeout(() => this.toast('Nuevo: las piezas se gastan con los kilómetros, el aceite se ensucia y la camioneta se desafina. Revisa la varilla (E en la tapa del aceite) y afina con la llave en el carburador y el distribuidor.'), 3500); }
     this.toast('Partida cargada.');
@@ -662,6 +666,7 @@ export class Game {
     const tNear = this.truck.pos.distanceTo(P) < 9;
     if (tNear) for (const m of this.truck.hits) cand.push(m);
     if (this.customer) for (const m of this.customer.hits) cand.push(m);
+    if (this.towCar && this.towCar.root.position.distanceTo(P) < 9) for (const m of this.towCar.hits) cand.push(m);
     if (this.state.bus?.owned && this.bus.pos.distanceTo(P) < 15) for (const m of this.bus.hits) cand.push(m);
     for (const it of this.items.near(P.x, P.z, 5)) cand.push(it.mesh);
     for (const n of this.npcs.list) if (n.g.visible && n.g.position.distanceToSquared(P) < 16) cand.push(n.g);
@@ -826,6 +831,8 @@ export class Game {
     if (it.def.kind === 'fluid') return it.def.fluid === 'fuel' ? (it.data.l > 0.05 ? ` · ${it.data.l.toFixed(1)} L de ${this.fuelName(it.data.ft || 'gas')}` : ' · vacío') : ` · ${it.data.l.toFixed(1)} L`;
     if (it.id === 'bateria') return ` · carga ${Math.round(it.data.charge)}%`;
     if (it.id === 'paquete') return ` · para ${it.data.destName}`;
+    if (it.data.flete) return ` · para ${it.data.dest}${it.cond < 99 ? ' · ' + Math.round(it.cond) + '%' : ''}`;
+    if (it.id === 'pez') return ` · ${it.data.sp} · ${fmtMoney(it.data.price)}`;
     if (it.id === 'caja') return ` · ${it.data.contents.length} artículos`;
     if (it.cond < 50) return ' · gastada';
     return '';
@@ -893,6 +900,8 @@ export class Game {
     this.updateHeld();
     this.audio.thud(0.15);
     if (it.id === 'paquete') this.checkDelivery(it);
+    if (it.data.flete) this.checkFlete(it);
+    if (it.data.paca) this.checkPaca(it);
   }
 
   useLeft(wheel = false) {
@@ -908,6 +917,8 @@ export class Game {
       if (t) { this.installPart(it, t); return; }
       const k = it.def.kind;
       if (k === 'food' || k === 'drink') { this.consume(it); return; }
+      if (k === 'cana') { this.useRod(); return; }
+      if (k === 'carnada') { st.bait += it.def.uses || 8; this.items.destroy(it); st.held = null; this.updateHeld(); this.toast(`Guardaste la carnada: tienes ${st.bait}.`); return; }
       if (k === 'ingr') { if (it.def.raw) this.consume(it); else this.toast('Así crudo no. Guárdalo en el refri de tu casa y cocínalo en la estufa.'); return; }
       if (k === 'caja') { this.openBox(it); return; }
       if (k === 'gato') { this.placeJack(it); return; }
@@ -1084,6 +1095,8 @@ export class Game {
       case 'fridge': fridge(this); return;
       case 'stove': stove(this); return;
       case 'temazcal': temazcal(this); return;
+      case 'board': this.board(); return;
+      case 'towcar': this.towHook(); return;
       case 'shower': if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; } shower(this); return;
       case 'toilet': toilet(this); return;
       case 'phone': this.openShop('refacciones', true); return;
@@ -1246,6 +1259,8 @@ export class Game {
     this.modal(phone ? 'Catálogo de Refacciones El Pistón' : shop.name, '', [
       { label: 'Cerrar' },
       ...(due.list.length ? [{ label: `Pagar recibos (${fmtMoney(due.total)})`, fn: () => { payBills(this); return false; } }] : []),
+      ...(shopId === 'tienda' && !phone ? [{ label: 'Lotería', fn: () => { setTimeout(() => this.lottery(), 0); return false; } }] : []),
+      ...(shopId === 'tienda' && !phone && (st.held?.id === 'pez' || [...this.items.near(this.player.pos.x, this.player.pos.z, 4, (i) => i.id === 'pez')].length) ? [{ label: 'Vender pescado', fn: () => { this.sellFish(); return false; } }] : []),
       {
         label: 'Comprar', primary: true, fn: () => {
           const tot = render();
@@ -1667,6 +1682,7 @@ export class Game {
     st.logs = 18;
     st.septicOffer = null;
     lifeNewDay(this);
+    this.lottoNewDay();
     this.toast(`Comienza el día ${this.day}.`);
   }
 
@@ -1811,6 +1827,7 @@ export class Game {
       html += `<p>"Tengo chamba: <b>${esc(job.title)}</b> a un cliente. Te pago <b>${fmtMoney(job.pay)}</b>. Las piezas nuevas te las dejo en el estante. Ocupas tu llave."</p>`;
       buttons.push({ label: 'Aceptar', primary: true, fn: () => this.startTaller(job) });
     }
+    html += this.towMenu(buttons);
     this.modal('Beto Ríos · Taller Mecánico', html, buttons);
   }
   startTaller(job) {
@@ -1870,6 +1887,7 @@ export class Game {
     this._lastCrash = performance.now();
     if (impact > 7) {
       const msg = applyCrash(truck, 'truck', impact, nx, nz);
+      this.cargoCrash(impact);
       this.toast('¡Chocaste! ' + msg);
       if (impact > 13) { this.state.needs.health -= (impact - 13) * 6; this.toast('Te lastimaste con el golpe.'); }
     }
@@ -1940,6 +1958,7 @@ export class Game {
     const Mo = this.moto;
     if (!this.riding) for (const lz of [0.5, -0.5]) { const q = Mo.toWorld(0, lz); dyn.push({ x: q.x, z: q.z, r: 0.42, moto: true }); }
     this.animals.circles(dyn);
+    this.updateTow(dt, dyn);
     this.dynamicObstacles = dyn;
     // claxon (J o el botón en el teléfono) y animales
     const horn = !!this.input.horn && this.inVehicle;
@@ -1952,7 +1971,7 @@ export class Game {
     if (this._loadT <= 0) {
       this._loadT = 0.4;
       this.bedKg = this.cargoKg('bed'); this.trailerKg = this.cargoKg('trailer');
-      T.carga = this.bedKg;
+      T.carga = this.bedKg + (st.tow?.hooked ? 350 : 0);
       Mo.carga = this.trailer.hitch === 'moto' ? 35 + this.trailerKg : 0;
     }
     const mres = Mo.update(dt, inp, this.riding, this);
@@ -1982,6 +2001,7 @@ export class Game {
     }
     // pouring fluids
     this.updatePour(dt);
+    this.updateFishing(dt);
     // player / camera
     if (this.riding) {
       const seat = new THREE.Vector3(0, 1.62, -0.28);
@@ -2376,6 +2396,7 @@ export class Game {
       <h4>Taller Hermanos Ríos</h4><ul><li>${st.taller ? esc(st.taller.title) + ' · ' + fmtMoney(st.taller.pay) : 'Sin trabajo. Habla con Beto.'}</li></ul>
       <h4>Leña</h4><ul><li>Troncos en tu patio: ${st.logs}. Don Chuy paga $140 el atado.</li></ul>
       ${this.busJobsHtml()}
+      ${this.fase4JobsHtml()}
       <h4>Pedidos por teléfono</h4><ul>${st.orders.map((o) => `<li>${o.contents.length} artículos · llega ${fmtTime(o.due)}</li>`).join('') || '<li>Ninguno.</li>'}</ul></div></div>`;
     } else if (tab === 'manual') {
       body = `<div class="manual"><h4>Manual de reparación — camioneta pickup 4 cil.</h4><ol>
@@ -2406,6 +2427,13 @@ export class Game {
       <li><b>Cocina:</b> compra huevos, tortillas, frijoles, carne, queso y verdura en Abarrotes La Esperanza. Clic al refri con ellos en la mano para guardarlos; en la estufa cocinas. La comida casera llena más y te cura; "Lonche" te la llevas al trabajo. La estufa gasta gas: pide otro cilindro desde ahí.</li>
       <li><b>Recibos:</b> cada 7 días llegan los de luz (focos prendidos, refri y cargador) y agua (baños). Tienes 5 días para pagarlos en Abarrotes La Esperanza. Si no, te cortan: sin luz no prenden los focos ni el cargador y se echa a perder la carne y el queso; sin agua no hay regadera. Reconexión: $150.</li>
       <li><b>Temazcal:</b> con Doña Remedios, en el camino a El Ocotal (8 a 20 h, $180). Sales limpio, descansado y con más salud, y por 8 horas te cansas más despacio.</li></ol>
+      <h4>Más trabajos y pasatiempos</h4><ol>
+      <li><b>Tablero de avisos</b> (plaza de San Isidro): cada día hay mudanzas y trabajo de campo.</li>
+      <li><b>Mudanzas:</b> los muebles quedan afuera de la casa de origen. Súbelos a la camioneta (G para soltarlos en la caja) y déjalos junto al buzón de la casa de destino. Cada golpe los maltrata y pagan menos.</li>
+      <li><b>Trabajo de campo:</b> acarrea las pacas de la milpa al corral del rancho (el cercado junto a la casa). Pagan al terminar.</li>
+      <li><b>Grúa:</b> Beto te manda por carros descompuestos. Compra una cadena de remolque en El Pistón, pon la parte de atrás de la camioneta frente al carro y E con la cadena en la mano. Llévalo al taller sin pasar de 80 km/h o se revienta la cadena.</li>
+      <li><b>Lotería:</b> con Doña Lupe: cachitos ($30, sorteo cada 7 días) y raspaditos ($20, premio al instante).</li>
+      <li><b>Pesca:</b> compra caña y lombrices en la tienda. Clic con las lombrices para guardarlas; con la caña en la mano, apunta al agua de la presa y haz clic. Cuando pique, clic rápido; luego sostén clic para jalar y suelta para que no se reviente el hilo (la barra en verde). Pican más temprano, al atardecer y con lluvia. Vende el pescado en la tienda o guárdalo en el refri y fríelo.</li></ol>
       <h4>Autobús (diésel, motor atrás)</h4><ol>
       <li><b>Comprarlo:</b> Don Fermín, en el Corralón El Fierro (al norte de San Isidro), lo vende en $8,000 y te lo lleva al tejabán de tu casa.</li>
       <li><b>Motor:</b> abre la tapa trasera (E). Empaque → culata diésel (8 tornillos) → 4 inyectores y el turbo encima. Filtro de diésel, marcha y batería a los lados.</li>
@@ -2563,6 +2591,7 @@ export class Game {
     const mark = (x, zz, c, label) => { ctx.fillStyle = c; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), ty(zz), 6, 0, 7); ctx.fill(); ctx.stroke(); if (label) this.mapText(ctx, label, tx(x), ty(zz) + 16, '#111'); };
     st.deliveries.forEach((d) => mark(d.x, d.z, '#d07a10', 'Paquete'));
     st.septic.filter((s) => !s.done).forEach((d) => mark(d.x, d.z, '#5a3a8a', 'Fosa'));
+    this.fase4MapMarks(mark);
     const vs = Math.min(2.2, 1 + (z - 1) * 0.15);
     this.busMapMarks(ctx, tx, ty, mark, vs);
     // camioneta y moto
@@ -2601,3 +2630,4 @@ export class Game {
 
 // el autobús: comprarlo, manejarlo, caminar adentro y los viajes con pasajeros
 Object.assign(Game.prototype, BusGame);
+Object.assign(Game.prototype, Jobs4);

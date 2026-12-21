@@ -44,6 +44,8 @@ function pm() {
   PM.tomato = new THREE.MeshStandardMaterial({ color: '#c8321e', roughness: 0.5 });
   PM.chile = new THREE.MeshStandardMaterial({ color: '#3f8a2a', roughness: 0.5 });
   PM.cheese = new THREE.MeshStandardMaterial({ color: '#f2eedc', roughness: 0.7 });
+  PM.hay = new THREE.MeshStandardMaterial({ color: '#c9b064', roughness: 1 });
+  PM.fish = new THREE.MeshStandardMaterial({ color: '#8a9aa0', roughness: 0.35, metalness: 0.4 });
   PM.tupper = new THREE.MeshStandardMaterial({ color: '#d8e4ea', roughness: 0.3, transparent: true, opacity: 0.85 });
   return PM;
 }
@@ -206,6 +208,18 @@ export const DEFS = {
   queso: { name: 'Queso fresco', kind: 'ingr', price: 55, uses: 3, raw: 12, size: [0.12, 0.06, 0.12], build: () => grp(mesh(cyl(0.06, 0.06, 0.06, 14), pm().cheese)) },
   verdura: { name: 'Jitomate, cebolla y chile', kind: 'ingr', price: 28, uses: 3, raw: 4, size: [0.2, 0.08, 0.14], build: () => grp(mesh(new THREE.SphereGeometry(0.04, 10, 8), pm().tomato, -0.05, 0, 0), mesh(new THREE.SphereGeometry(0.038, 10, 8), pm().tomato, 0.03, 0, 0.03), mesh(new THREE.SphereGeometry(0.035, 10, 8), pm().cheese, 0.04, 0, -0.04), mesh(cyl(0.012, 0.006, 0.09, 6), pm().chile, -0.02, 0, -0.04, 0, 0, Math.PI / 2)) },
   lonche: { name: 'Lonche (comida hecha en casa)', kind: 'food', price: 0, food: 50, size: [0.18, 0.07, 0.13], build: () => grp(mesh(box(0.18, 0.06, 0.13), pm().tupper), mesh(box(0.185, 0.015, 0.135), pm().blue, 0, 0.035, 0)) },
+  // ----- fase 4: mudanzas, pacas, grúa y pesca -----
+  ropero: { name: 'Ropero (acostado)', kind: 'mueble', price: 0, size: [0.9, 0.5, 1.5], build: () => grp(mesh(box(0.9, 0.5, 1.5), M.woodDark), mesh(box(0.02, 0.4, 0.6), M.wood, 0, 0.26, 0.35, 0, 0, Math.PI / 2), mesh(box(0.06, 0.03, 0.06), M.chrome, 0.1, 0.26, 0)) },
+  colchon: { name: 'Colchón matrimonial', kind: 'mueble', price: 0, size: [1.3, 0.22, 1.85], build: () => grp(mesh(box(1.3, 0.22, 1.85), M.mattress)) },
+  mesa: { name: 'Mesa de madera', kind: 'mueble', price: 0, size: [1.1, 0.75, 0.8], build: () => { const g = grp(mesh(box(1.1, 0.05, 0.8), M.wood, 0, 0.35, 0)); for (const x of [-0.5, 0.5]) for (const z of [-0.34, 0.34]) g.add(mesh(box(0.05, 0.7, 0.05), M.wood, x, 0, z)); return g; } },
+  sillas: { name: 'Sillas (dos, encimadas)', kind: 'mueble', price: 0, size: [0.5, 0.9, 0.5], build: () => { const g = grp(); for (const y of [-0.2, 0.05]) { g.add(mesh(box(0.45, 0.04, 0.45), M.wood, 0, y, 0)); g.add(mesh(box(0.45, 0.4, 0.04), M.wood, 0, y + 0.22, -0.21)); } for (const x of [-0.2, 0.2]) for (const z of [-0.2, 0.2]) g.add(mesh(box(0.035, 0.42, 0.035), M.wood, x, -0.24, z)); return g; } },
+  refri_viejo: { name: 'Refrigerador viejo', kind: 'mueble', price: 0, size: [0.7, 1.4, 0.7], build: () => grp(mesh(box(0.7, 1.4, 0.68), M.white), mesh(box(0.03, 0.35, 0.03), M.metal, 0.28, 0.25, 0.35)) },
+  estufa_vieja: { name: 'Estufa vieja', kind: 'mueble', price: 0, size: [0.75, 0.9, 0.6], build: () => { const g = grp(mesh(box(0.75, 0.9, 0.6), M.white)); for (let i = 0; i < 4; i++) g.add(mesh(cyl(0.08, 0.08, 0.02, 10), M.iron, -0.17 + (i % 2) * 0.34, 0.46, -0.13 + Math.floor(i / 2) * 0.26)); return g; } },
+  paca: { name: 'Paca de rastrojo', kind: 'paca', price: 0, size: [0.9, 0.45, 0.45], build: () => grp(mesh(box(0.9, 0.45, 0.45), pm().hay), mesh(box(0.02, 0.46, 0.46), M.rubber, -0.22, 0, 0), mesh(box(0.02, 0.46, 0.46), M.rubber, 0.22, 0, 0)) },
+  cadena: { name: 'Cadena de remolque', kind: 'cadena', price: 450, size: [0.35, 0.12, 0.35], build: () => { const g = grp(); for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.15 - i * 0.03, 0.02, 5, 14), M.metalDark, 0, -0.04 + i * 0.04, 0, Math.PI / 2, 0, 0)); g.add(mesh(box(0.08, 0.04, 0.12), pm().orange, 0.15, 0.04, 0)); return g; } },
+  cana: { name: 'Caña de pescar', kind: 'cana', price: 350, size: [0.08, 0.08, 1.6], build: () => grp(mesh(cyl(0.008, 0.015, 1.6, 6), M.blackPlastic, 0, 0, 0, Math.PI / 2, 0, 0), mesh(cyl(0.035, 0.035, 0.05, 10), M.metal, 0, -0.03, -0.45, 0, 0, Math.PI / 2)) },
+  carnada: { name: 'Lombrices para carnada (8)', kind: 'carnada', price: 25, uses: 8, size: [0.1, 0.08, 0.1], build: () => grp(mesh(cyl(0.05, 0.05, 0.08, 10), pm().bean)) },
+  pez: { name: 'Pescado', kind: 'ingr', price: 0, uses: 1, size: [0.4, 0.08, 0.12], build: () => { const m = mesh(new THREE.SphereGeometry(0.1, 10, 6), pm().fish); m.scale.set(2, 0.45, 0.6); return grp(m, mesh(new THREE.ConeGeometry(0.06, 0.1, 4), pm().fish, -0.22, 0, 0, 0, 0, Math.PI / 2)); } },
   aceite: { name: 'Aceite de motor (4 L)', kind: 'fluid', fluid: 'oil', price: 380, cap: 4, data: { l: 4 }, size: [0.18, 0.28, 0.1], build: () => grp(mesh(box(0.18, 0.26, 0.1), pm().oilJug), mesh(cyl(0.02, 0.02, 0.04, 8), M.blackPlastic, 0.05, 0.15, 0)) },
   anticongelante: { name: 'Anticongelante (5 L)', kind: 'fluid', fluid: 'coolant', price: 250, cap: 5, data: { l: 5 }, size: [0.2, 0.3, 0.12], build: () => grp(mesh(box(0.2, 0.28, 0.12), pm().coolJug), mesh(cyl(0.022, 0.022, 0.04, 8), M.blackPlastic, 0.05, 0.16, 0)) },
   bidon: { name: 'Bidón de combustible (20 L)', kind: 'fluid', fluid: 'fuel', price: 180, cap: 20, data: { l: 0 }, size: [0.2, 0.36, 0.34], build: () => grp(mesh(box(0.18, 0.34, 0.32), pm().gasCan), mesh(box(0.04, 0.04, 0.16), pm().gasCan, 0, 0.19, 0), mesh(cyl(0.02, 0.02, 0.08, 8), M.metal, 0, 0.2, 0.15, 0.6, 0, 0)) },
@@ -513,7 +527,7 @@ export function updateBoltVisual(item) {
 
 // ---------- peso (kg) para el límite de carga del remolque y la camioneta ----------
 const KG = {
-  tronco: 70, lena: 12, huevos: 0.4, tortillas: 1, frijoles: 1, carne: 0.5, queso: 0.5, verdura: 0.6, lonche: 0.6, paquete: 6, gato: 28, camilla: 9, hacha: 2, llaves: 0.1,
+  tronco: 70, lena: 12, ropero: 55, colchon: 22, mesa: 18, sillas: 10, refri_viejo: 50, estufa_vieja: 35, paca: 25, cadena: 9, cana: 1, carnada: 0.3, huevos: 0.4, tortillas: 1, frijoles: 1, carne: 0.5, queso: 0.5, verdura: 0.6, lonche: 0.6, paquete: 6, gato: 28, camilla: 9, hacha: 2, llaves: 0.1,
   bateria: 16, llanta: 14, llanta_tt: 16, llanta_auto: 12, culata: 22, tapa: 3, empaque: 0.5,
   radiador: 7, alternador: 6, marcha: 7, tanque: 14, susp_serie: 18, susp_alta: 20, escape: 9, escape_mult: 8, escape_dep: 9,
   faros: 4, carb: 3, carb_doble: 4, admision: 4, bomba_agua: 3, bomba_gas: 1, distribuidor: 2,
@@ -523,6 +537,7 @@ const KG = {
 };
 export function itemKg(it) {
   const id = it.id, d = it.data || {};
+  if (id === 'pez') return d.kg || 0.5;
   if (id === 'bidon') return 3 + (d.l || 0) * 0.75;
   if (id === 'aceite') return 0.3 + (d.l || 0) * 0.9;
   if (id === 'anticongelante') return 0.3 + (d.l || 0) * 1.1;

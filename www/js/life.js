@@ -6,13 +6,14 @@ import { clamp, fmtMoney } from './util.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export const INGR = ['huevos', 'tortillas', 'frijoles', 'carne', 'queso', 'verdura'];
-const INGR_NAME = { huevos: 'huevos', tortillas: 'tortillas', frijoles: 'frijoles', carne: 'carne', queso: 'queso', verdura: 'verdura' };
+export const INGR = ['huevos', 'tortillas', 'frijoles', 'carne', 'queso', 'verdura', 'pez'];
+const INGR_NAME = { huevos: 'huevos', tortillas: 'tortillas', frijoles: 'frijoles', carne: 'carne', queso: 'queso', verdura: 'verdura', pez: 'pescado' };
 export const RECIPES = [
   { id: 'desayuno', name: 'Desayuno ranchero', need: { huevos: 1, frijoles: 1, tortillas: 1 }, food: 80, energy: 10, health: 8, min: 25 },
   { id: 'tacos', name: 'Tacos de bistec', need: { carne: 1, tortillas: 1, verdura: 1 }, food: 75, energy: 5, health: 8, min: 20 },
   { id: 'huevos', name: 'Huevos a la mexicana', need: { huevos: 1, verdura: 1, tortillas: 1 }, food: 60, health: 6, min: 15 },
   { id: 'quesadillas', name: 'Quesadillas', need: { queso: 1, tortillas: 1 }, food: 45, health: 3, min: 10 },
+  { id: 'pescado', name: 'Pescado frito con tortillas', need: { pez: 1, tortillas: 1 }, food: 70, health: 10, min: 20 },
   { id: 'frijoles', name: 'Frijoles de la olla', need: { frijoles: 1 }, food: 35, drink: 15, health: 4, min: 45 },
 ];
 export const BILL_DAYS = 7, BILL_GRACE = 5, RECONNECT = 150;
@@ -67,8 +68,8 @@ export function lifeNewDay(g) {
     setTimeout(() => g.toast(b.t === 'luz' ? '⚡ Te cortaron la luz por no pagar el recibo. Págalo en Abarrotes La Esperanza (más $150 de reconexión).' : '💧 Te cortaron el agua por no pagar el recibo. Págalo en Abarrotes La Esperanza (más $150 de reconexión).'), 1500);
   }
   if (B.cut.luz) {
-    const lost = ['carne', 'queso'].filter((k) => st.pantry[k] > 0);
-    if (lost.length) { lost.forEach((k) => (st.pantry[k] = 0)); setTimeout(() => g.toast(`Sin luz el refri no enfría: se echó a perder ${lost.map((k) => 'la ' + INGR_NAME[k]).join(' y ')}.`), 3000); }
+    const lost = ['carne', 'queso', 'pez'].filter((k) => st.pantry[k] > 0);
+    if (lost.length) { lost.forEach((k) => (st.pantry[k] = 0)); setTimeout(() => g.toast(`Sin luz el refri no enfría: se echó a perder ${lost.map((k) => (k === 'pez' ? 'el ' : 'la ') + INGR_NAME[k]).join(' y ')}.`), 3000); }
   }
   if (day - B.last >= BILL_DAYS) {
     const luz = Math.round(90 + B.kwh * 3), agua = Math.round(70 + B.water * 8);
@@ -141,7 +142,7 @@ export function fridge(g) {
   // también guarda lo que dejaste en la mesa o junto al refri
   const near = [...g.items.near(g.player.pos.x, g.player.pos.z, 2.2, (i) => i.def.kind === 'ingr' && i.loc.t === 'world')];
   near.forEach((i) => { st.pantry[i.id] = (st.pantry[i.id] || 0) + (i.def.uses || 1); g.items.destroy(i); });
-  const cold = luzOn(st) ? '' : '<p class="bad"><b>No hay luz:</b> el refri no enfría. La carne y el queso se echan a perder al otro día.</p>';
+  const cold = luzOn(st) ? '' : '<p class="bad"><b>No hay luz:</b> el refri no enfría. La carne, el queso y el pescado se echan a perder al otro día.</p>';
   g.modal('Refrigerador', `${near.length ? `<p>Guardaste ${near.length} cosas que estaban cerca.</p>` : ''}${cold}<p class="sub">Compra ingredientes en Abarrotes La Esperanza y guárdalos aquí (clic al refri con ellos en la mano). Se cocinan en la estufa.</p>${pantryHtml(st)}`, [
     { label: 'Ir a la estufa', fn: () => { setTimeout(() => stove(g), 0); return false; } },
     { label: 'Cerrar', primary: true },

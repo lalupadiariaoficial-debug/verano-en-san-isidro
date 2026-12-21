@@ -62,6 +62,7 @@ button:disabled{opacity:.4;cursor:default}
 #ind i.on{background:#3a6a3a}#ind i.red{background:#a8281a}#ind i.amb{background:#a8781a}
 #fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s;pointer-events:none}
 #tired{position:fixed;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 38%,rgba(10,6,4,.92) 100%)}
+#fishUI{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);width:280px;background:rgba(20,20,20,.6);padding:8px 12px;border-radius:10px;font-size:14px;font-weight:600;pointer-events:none}#fishUI .fb{display:block;height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden;margin:3px 0 6px}#fishUI .fb i{display:block;height:100%;width:0;background:#50b060}#fishUI #fishP{background:#5aa0e0}
 #doze{position:fixed;inset:0;opacity:0;pointer-events:none;background:#050302}
 #fade.on{opacity:1}
 #recoverMsg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 22px "Barlow Condensed",sans-serif;color:#f4efe4;text-align:center;z-index:10}
@@ -215,6 +216,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
 
 <div id="hud" hidden>
   <div id="tired"></div><div id="doze"></div>
+  <div id="fishUI" hidden><div>Tensión del hilo</div><span class="fb"><i id="fishT"></i></span><div>Lo vas sacando</div><span class="fb"><i id="fishP"></i></span></div>
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toasts"></div>

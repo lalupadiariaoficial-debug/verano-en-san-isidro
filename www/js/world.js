@@ -770,6 +770,14 @@ export class World {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       this.treeExtra.push({ t: 'laurel', x: 300 + Math.cos(a) * 12, z: -80 + Math.sin(a) * 12, s: 8 });
     }
+    // tablero de anuncios: fletes y trabajo de campo
+    for (const sx of [-1.3, 1.3]) B.put(cyl(0.05, 0.05, 2.2, 6), M.woodDark, -8 + sx, 1.1, 31);
+    B.put(box(2.6, 1.3, 0.06), M.woodDark, -8, 1.55, 31);
+    B.put(box(2.4, 1.1, 0.02), M.cardboard, -8, 1.55, 31.04);
+    for (let i = 0; i < 6; i++) B.put(box(0.42, 0.32, 0.01), M.white, -8.85 + (i % 3) * 0.85, 1.75 - Math.floor(i / 3) * 0.45, 31.06, 0, 0, (i % 2 - 0.5) * 0.1);
+    this.sign(-8, 2.45, 31.05, 1.8, 0.35, 'AVISOS', '#5a3a1e', '#f2d48a');
+    this.hit(-8, 1.5, 31.3, 2.6, 1.6, 0.6, 'board', 'Tablero de avisos (fletes y trabajo de campo)');
+    this.places.push({ name: 'Tablero de avisos', x: 292, z: -49, kind: 'job' });
     this.spot('plaza', 0, 0.2, 14);
     this.spot('busTown', 33, 0.2, 30);
     // bus stop at plaza
@@ -1289,7 +1297,7 @@ export class World {
     const ang = Math.atan2(dx, dz);
     // el muelle empieza en la orilla y entra al agua (busca dónde empieza el agua)
     let t0 = 0;
-    for (let t = 0; t < 80; t += 0.5) { if (this.heightAt(505 + dx / L * t, 548 + dz / L * t) < this.waterY + 0.3) { t0 = t; break; } }
+    for (let t = 0; t < 80; t += 0.5) { if (this.heightAt(505 + dx / L * t, 548 + dz / L * t) < this.waterY - 0.15) { t0 = t; break; } }
     const bx = 505 + dx / L * (t0 - 8), bz = 548 + dz / L * (t0 - 8), y = this.waterY + 0.05;
     this._ry = ang;
     B.setBase(bx, y, bz, ang);
@@ -1326,7 +1334,7 @@ export class World {
       this.fence([[c0.x, c0.z], [c1.x, c0.z]]); this.fence([[c1.x, c0.z], [c1.x, c1.z]]); this.fence([[c1.x, c1.z], [c0.x, c1.z]]);
       this.fields.push({ x: f.x, z: f.z, w: 14, d: 18, k: r.k, kind: this.R() < 0.7 ? 'corn' : 'agave' });
       const name = r.village ? `Casa ${r.family}, El Ocotal` : `${r.name} (familia ${r.family})`;
-      this.ranchos.push({ name, x: r.x, z: r.z, mail: { x: mail.x, z: mail.z }, fosa: { x: fosa.x, z: fosa.z }, village: r.village });
+      this.ranchos.push({ name, x: r.x, z: r.z, mail: { x: mail.x, z: mail.z }, fosa: { x: fosa.x, z: fosa.z }, village: r.village, field: { x: f.x, z: f.z }, corral: { x: (c0.x + c1.x) / 2, z: (c0.z + c1.z) / 2 } });
       if (this.R() < 0.6) this.npc(1.5, r.d / 2 + 2, Math.PI * 0.1, 'vecino', 'Vecino');
     }
     this.places.push({ name: 'El Ocotal', x: -470, z: -660, kind: 'town' });
