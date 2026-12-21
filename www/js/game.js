@@ -1643,20 +1643,39 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ sleep & time
+  // dormir hasta la hora que tú escojas (de día o de noche, con o sin sueño)
   sleep() {
     const st = this.state;
-    if (st.needs.energy > 75) { this.toast('No tienes sueño todavía.'); return; }
-    this.fade(() => {
-      const h = (st.minutes % 1440) / 60;
-      let add = h >= 20 || h < 6 ? ((24 + 7 - h) % 24) * 60 : 8 * 60;
-      this.addMinutes(add, true);
-      st.needs.energy = 100;
-      st.needs.hunger = Math.max(5, st.needs.hunger - 20);
-      st.needs.thirst = Math.max(5, st.needs.thirst - 25);
-      st.needs.hygiene = Math.max(0, st.needs.hygiene - 8);
-      this.toast(`Dormiste. Día ${this.day}, ${fmtTime(st.minutes)}.`);
-      this.save();
-    });
+    const now = st.minutes % 1440;
+    const def = now >= 20 * 60 || now < 5 * 60 ? 7 : (Math.floor(now / 60) + 8) % 24;
+    let pick = def;
+    const minsTo = (h) => { let m = h * 60 - now; if (m < 30) m += 1440; return m; };
+    const render = () => {
+      const m = minsTo(pick), hrs = m / 60, wakeDay = Math.floor((st.minutes + m) / 1440) + 1;
+      const gain = Math.min(100 - st.needs.energy, hrs * 12.5);
+      const grid = Array.from({ length: 24 }, (_, h) => `<button data-h="${h}" class="${h === pick ? 'primary' : ''}" style="min-width:58px;padding:8px 4px">${String(h).padStart(2, '0')}:00</button>`).join('');
+      $('mBody').innerHTML = `<p class="sub">Son las ${fmtTime(st.minutes)}. Escoge a qué hora quieres despertar.</p>
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0">${grid}</div>
+        <p>Duermes <b>${hrs >= 1 ? Math.round(hrs * 10) / 10 + ' h' : Math.round(m) + ' min'}</b> y despiertas a las <b>${String(pick).padStart(2, '0')}:00</b>${wakeDay !== this.day ? ` del día ${wakeDay}` : ''}. Energía +${Math.round(gain)}${hrs < 8 && st.needs.energy + gain < 100 ? ' (8 horas la llenan)' : ''}.${hrs > 12 ? ' Te va a dar hambre y sed.' : ''}</p>`;
+      $('mBody').querySelectorAll('button[data-h]').forEach((bt) => (bt.onclick = () => { pick = +bt.dataset.h; render(); }));
+    };
+    this.modal('Dormir', '', [
+      { label: 'Cancelar' },
+      { label: 'Dormir', primary: true, fn: () => {
+        const m = minsTo(pick), hrs = m / 60;
+        this.fade(() => {
+          this.addMinutes(m, true);
+          const n = st.needs;
+          n.energy = Math.min(100, n.energy + hrs * 12.5);
+          n.hunger = Math.max(5, n.hunger - hrs * 2.5);
+          n.thirst = Math.max(5, n.thirst - hrs * 3.1);
+          n.hygiene = Math.max(0, n.hygiene - hrs * 1);
+          this.toast(`Dormiste ${hrs >= 1 ? Math.round(hrs * 10) / 10 + ' horas' : Math.round(m) + ' minutos'}. Día ${this.day}, ${fmtTime(st.minutes)}.`);
+          this.save();
+        });
+      } },
+    ]);
+    render();
   }
   get day() { return Math.floor(this.state.minutes / 1440) + 1; }
   addMinutes(m, skipNeeds) {
@@ -2423,7 +2442,7 @@ export class Game {
       <li><b>Afinación:</b> con la llave (2), E en el carburador (mezcla) o en el distribuidor (tiempo), con el motor prendido. Mezcla rica = humo negro y gasta más; pobre = jalonea y se calienta. Tiempo adelantado = pistonea (daña el motor); atrasado = sin fuerza. Afinado se oye parejo.</li></ol>
       <h4>La vida en la casa</h4><ol>
       <li><b>Higiene:</b> te ensucias con el día, más trabajando abajo de los carros, cortando leña o en moto con lodo. Báñate en tu casa (regadera). Si hueles muy mal, los clientes pagan 20% menos.</li>
-      <li><b>Cansancio:</b> con poca energía se oscurece la vista; muy cansado y manejando, cabeceas: cierras los ojos un momento y el volante se va de lado. Duerme en tu cama o tómate un café.</li>
+      <li><b>Cansancio:</b> con poca energía se oscurece la vista; muy cansado y manejando, cabeceas: cierras los ojos un momento y el volante se va de lado. Duerme en tu cama (escoges a qué hora despertar) o tómate un café.</li>
       <li><b>Cocina:</b> compra huevos, tortillas, frijoles, carne, queso y verdura en Abarrotes La Esperanza. Clic al refri con ellos en la mano para guardarlos; en la estufa cocinas. La comida casera llena más y te cura; "Lonche" te la llevas al trabajo. La estufa gasta gas: pide otro cilindro desde ahí.</li>
       <li><b>Recibos:</b> cada 7 días llegan los de luz (focos prendidos, refri y cargador) y agua (baños). Tienes 5 días para pagarlos en Abarrotes La Esperanza. Si no, te cortan: sin luz no prenden los focos ni el cargador y se echa a perder la carne y el queso; sin agua no hay regadera. Reconexión: $150.</li>
       <li><b>Temazcal:</b> con Doña Remedios, en el camino a El Ocotal (8 a 20 h, $180). Sales limpio, descansado y con más salud, y por 8 horas te cansas más despacio.</li></ol>
