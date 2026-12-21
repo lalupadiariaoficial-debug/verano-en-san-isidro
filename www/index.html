@@ -107,6 +107,40 @@ button:disabled{opacity:.4;cursor:default}
 .srow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.04)}
 .srow.mod .nm{color:#ffd27a}
 .srow.hdr{display:block;background:rgba(255,210,122,.12);margin-top:6px}
+#phoneBtn{position:absolute;right:22px;top:132px;padding:7px 12px;border-radius:18px;background:rgba(20,22,26,.55);border:1px solid rgba(255,255,255,.25);color:#fff;font:600 15px "Barlow Condensed",sans-serif;cursor:pointer}
+#phoneBtn kbd{font:600 12px "Barlow Condensed";background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:4px;padding:0 5px;margin-left:4px}
+#phoneBadge,.tBadge,.pBadge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#e0302a;color:#fff;font:700 12px sans-serif;text-align:center;margin-left:6px;padding:0 4px}
+body.touch #phoneBtn{display:none}
+#phoneScr{background:rgba(8,10,14,.45);display:flex;align-items:center;justify-content:center}
+.phone{position:relative;width:min(370px,94vw);height:min(740px,94vh);background:#0d0f12;border:9px solid #23262b;border-radius:38px;box-shadow:0 25px 70px rgba(0,0,0,.6),inset 0 0 0 1px #3a3e44;display:flex;flex-direction:column;overflow:hidden;color:#f2f2f2}
+.pNotch{position:absolute;left:50%;top:6px;width:90px;height:20px;margin-left:-45px;background:#000;border-radius:12px;z-index:2}
+.pBar{display:flex;justify-content:space-between;align-items:center;padding:7px 20px 4px;font:600 14px sans-serif;opacity:.9;gap:8px}
+#pBody{flex:1;overflow:auto;padding:6px 14px 10px;background:linear-gradient(170deg,#1f3a4f 0%,#2d2a46 55%,#4a2f3a 100%)}
+#pBody.app{background:#f4f2ee;color:#1a1a1a}
+.pNav{display:flex;justify-content:space-around;padding:6px 0 8px;background:#0d0f12}
+.pNav button{background:none;border:none;color:#ddd;font-size:22px;width:60px;height:34px;cursor:pointer;padding:0}
+.pClock{text-align:center;margin:26px 0 4px;font:300 64px/1 "Barlow Condensed",sans-serif}
+.pDate{text-align:center;opacity:.8;margin-bottom:6px;font-size:15px}
+.pCash{text-align:center;margin-bottom:24px;font:700 17px sans-serif;color:#9fe0a0}
+.pApps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 8px}
+.pApp{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;color:#fff;cursor:pointer;padding:0;font:600 12px sans-serif;position:relative}
+.pApp i{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:30px;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+.pApp .pBadge{position:absolute;top:-6px;right:4px;margin:0}
+.pHead{display:flex;align-items:center;gap:10px;margin:2px -14px 10px;padding:10px 14px;color:#fff;position:sticky;top:-6px;z-index:1}
+.pHead i{font-style:normal;font-size:24px}.pHead b{font:700 20px "Barlow Condensed",sans-serif}.pHead small{display:block;opacity:.85;font-size:12px}
+.pCat{font:700 13px sans-serif;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:12px 0 4px}
+.pItem{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;padding:8px 10px;background:#fff;border-radius:10px;margin-bottom:6px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.pItem .nm{font-size:14px;line-height:1.2}.pItem .pr{font-size:13px;color:#2a7a3a;font-weight:700}
+.pItem.mod .nm{color:#a0661a}
+.pQty{display:flex;align-items:center;gap:6px}.pQty button{width:30px;height:30px;border-radius:15px;border:none;background:#e8e4dc;color:#222;font-size:18px;cursor:pointer;padding:0}.pQty b{min-width:16px;text-align:center}
+.pCart{position:sticky;bottom:-10px;margin:10px -14px -10px;padding:10px 14px;background:#fff;border-top:1px solid #ddd;display:flex;align-items:center;gap:10px;font-size:14px}
+.pCart .go{margin-left:auto;padding:9px 16px;border-radius:20px;border:none;color:#fff;font:700 15px sans-serif;cursor:pointer}
+.pCart .go:disabled{opacity:.4}
+.pCard{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.pCard p{margin:2px 0 6px}.pCard .sub{opacity:.7;font-size:13px}
+.pCard button{padding:7px 14px;border-radius:16px;border:none;font:700 14px sans-serif;cursor:pointer;margin-right:6px;background:#e8e4dc;color:#222}
+.pCard button.ok{background:#2a8a4a;color:#fff}
+.pEmpty{text-align:center;opacity:.6;margin:30px 10px;font-size:14px}
 .calls{display:flex;flex-direction:column;gap:10px}
 .call{padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.06)}
 .call p{margin:2px 0 6px}
@@ -220,6 +254,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toasts"></div>
+  <button id="phoneBtn" title="Teléfono (N)">📱 Teléfono <kbd>N</kbd><b id="phoneBadge" hidden></b></button>
   <div id="topR"><div id="clock">09:30</div><div id="day">Día 1</div><div id="money">$0</div></div>
   <div id="needs">
     <div class="need"><span>Hambre</span><span class="bar"><i id="n_hunger"></i></span></div>
@@ -287,6 +322,10 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
   <div class="paper"><button id="btnNotesClose" class="close">Cerrar (Tab)</button><h3>Libreta</h3><div id="notesBody"></div></div>
 </div>
 
+<div id="phoneScr" class="screen" hidden>
+  <div class="phone"><div class="pNotch"></div><div class="pBar"><span id="pTime">09:30</span><span>▂▄▆ 🔋</span></div><div id="pBody"></div><div class="pNav"><button id="pBack" aria-label="Atrás">‹</button><button id="pHome" aria-label="Inicio">●</button><button id="pClose" aria-label="Guardar teléfono">✕</button></div></div>
+</div>
+
 <div id="mapScr" class="screen" hidden>
   <div class="mapWrap"><canvas id="map" width="800" height="800"></canvas><div class="mapBar"><div class="zoomRow"><button id="mapOut" aria-label="Alejar">−</button><span id="mapZoomLbl">x1</span><button id="mapIn" aria-label="Acercar">+</button></div><button id="mapMe">Dónde estoy</button><button id="mapAll">Todo el valle</button><button id="btnMapClose">Cerrar mapa (M)</button></div></div>
 </div>
@@ -320,7 +359,7 @@ body.touch #start p.lead{font-size:15px;margin:8px 0 14px}
       <div><kbd>E</kbd> en una puerta abierta: subir / bajar · al volante: sentarte / levantarte</div>
       <div><kbd>K</kbd> llave · <kbd>Q</kbd> marcha · <kbd>R</kbd>/<kbd>F</kbd> cambio (R, N, D automático)</div>
       <div><kbd>X</kbd> puerta · <kbd>V</kbd> clima · <kbd>−</kbd> <kbd>+</kbd> temperatura · <kbd>B</kbd> ventiladores · <kbd>L</kbd> luces · <kbd>Espacio</kbd> freno de mano</div>
-      <div><kbd>N</kbd> teléfono: llamadas para viajes con pasajeros</div>
+      <div><kbd>N</kbd> teléfono: pedir comida y refacciones, llamadas del autobús y tus pedidos</div>
     </div>
     <div><h4>Moto del abuelo</h4>
       <div>Está afuera de la cochera y ya funciona (caja automática). <kbd>E</kbd> subir / bajar.</div>

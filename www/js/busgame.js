@@ -435,32 +435,7 @@ export const BusGame = {
     const c = this.genCall();
     bs.calls.push(c);
     this.audio.blip(880, 0.15, 'sine', 0.12); setTimeout(() => this.audio.blip(880, 0.15, 'sine', 0.12), 260);
-    this.toast(`☎ Te llama ${c.caller}: ${c.n} personas ${c.reason}. Contesta con ${this.touch && this.touch.enabled ? 'el botón Llamadas' : 'la tecla N'}.`);
-  },
-  openPhone() {
-    const st = this.state, bs = st.bus;
-    if (!bs || !bs.owned) { this.toast('Todavía no tienes autobús. En el Corralón El Fierro (San Isidro) venden uno.'); return; }
-    const tr = bs.trip;
-    if (tr) {
-      const cur = tr.stage === 'pickup' ? `Recoger a ${tr.n} personas en <b>${esc(tr.pick.name)}</b>` : `Siguiente parada: <b>${esc((tr.stops.find((s) => !s.done) || {}).name || '')}</b>`;
-      this.modal('Viaje en curso · ' + esc(tr.caller), `<p>${cur}.</p><ol class="jobs">${tr.stops.map((s) => `<li>${s.done ? '<s>' : ''}${esc(s.name)} · bajan ${s.n}${s.done ? '</s>' : ''}</li>`).join('')}</ol>
-        <p>Llegar antes de las <b>${fmtTime(tr.due)}</b> · a bordo: ${tr.seated.length} · humor de los pasajeros: ${Math.round(tr.mood)}%.</p>
-        <p class="sub">Para que suban o bajen: detente cerca de la marca y abre la puerta (X o el botón). Pagan más si llegas a tiempo, si el clima está fresco y si no vas con la puerta abierta.</p>`, [
-        { label: 'Cancelar el viaje', fn: () => { this.cancelTrip(); } },
-        { label: 'Cerrar', primary: true },
-      ]);
-      return;
-    }
-    if (!bs.calls.length) {
-      this.modal('Teléfono del autobús', `<p>No hay llamadas por ahora. La gente te llama entre las 6 de la mañana y las 10 de la noche${bs.ran ? '' : ', en cuanto el autobús funcione'}.</p>`, [{ label: 'Cerrar' }]);
-      return;
-    }
-    const rows = bs.calls.map((c, i) => `<div class="call"><p><b>${esc(c.caller)}</b>: "Somos ${c.n}, ${c.reason}. ¿Nos recoges en <b>${esc(c.pick.name)}</b>?"</p>
-      <p class="sub">Paradas: ${c.stops.map((s) => esc(s.name) + ' (' + s.n + ')').join(' → ')} · ~${(c.L / 1000).toFixed(1)} km · paga ~<b>${fmtMoney(c.pay)}</b></p>
-      <button data-acc="${i}" class="primary">Aceptar</button> <button data-rej="${i}">Rechazar</button></div>`).join('');
-    this.modal('Llamadas para el autobús', `<div class="calls">${rows}</div>`, [{ label: 'Cerrar' }]);
-    $('mBody').querySelectorAll('[data-acc]').forEach((b) => (b.onclick = () => { const c = bs.calls[+b.dataset.acc]; this.closeScreens(); this.acceptCall(c); }));
-    $('mBody').querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { bs.calls.splice(+b.dataset.rej, 1); this.closeScreens(); this.toast('Rechazaste el viaje.'); }));
+    this.toast(`☎ Te llama ${c.caller}: ${c.n} personas ${c.reason}. Contesta en el teléfono (${this.touch && this.touch.enabled ? 'botón Teléfono' : 'tecla N'}) → Llamadas.`);
   },
   acceptCall(c) {
     const st = this.state, bs = st.bus, B = this.bus;
@@ -706,7 +681,7 @@ export const BusGame = {
     const bs = this.state.bus;
     if (!bs || !bs.owned) return '';
     const tr = bs.trip;
-    const now = tr ? `<li>${esc(tr.caller)}: ${tr.stage === 'pickup' ? 'recoger en ' + esc(tr.pick.name) : 'siguiente parada ' + esc((tr.stops.find((s) => !s.done) || {}).name || '')} · antes de ${fmtTime(tr.due)}</li>` : `<li>Sin viaje. ${bs.calls.length ? bs.calls.length + ' llamada(s) esperando: tecla N.' : 'Espera a que te llamen.'}</li>`;
+    const now = tr ? `<li>${esc(tr.caller)}: ${tr.stage === 'pickup' ? 'recoger en ' + esc(tr.pick.name) : 'siguiente parada ' + esc((tr.stops.find((s) => !s.done) || {}).name || '')} · antes de ${fmtTime(tr.due)}</li>` : `<li>Sin viaje. ${bs.calls.length ? bs.calls.length + ' llamada(s) esperando: abre el teléfono (N) → Llamadas.' : 'Espera a que te llamen.'}</li>`;
     return `<h4>Autobús</h4><ul>${now}</ul>`;
   },
   busMapMarks(ctx, tx, ty, mark, vs) {

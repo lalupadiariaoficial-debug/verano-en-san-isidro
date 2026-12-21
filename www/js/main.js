@@ -35,6 +35,7 @@ async function boot() {
   $('btnHelp').onclick = () => { $('pause').hidden = true; game.notesTab = 'controls'; game.toggleScreen('notes'); game.paused = false; };
   $('btnNotesClose').onclick = () => game.closeScreens();
   $('btnMapClose').onclick = () => game.closeScreens();
+  $('phoneBtn').onclick = () => { if (game.started && !game.paused) game.openPhone(); };
 }
 
 boot().catch((e) => {

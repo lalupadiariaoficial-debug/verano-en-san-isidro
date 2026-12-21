@@ -55,7 +55,7 @@ export class Touch {
         <button data-a="pause" aria-label="Pausa">❚❚</button>
         <button data-a="notes">Libreta</button>
         <button data-a="map">Mapa</button>
-        <button data-a="phone">Llamadas</button>
+        <button data-a="phone">📱 Teléfono<b id="tPhoneBadge" class="tBadge" hidden></b></button>
         <button data-a="crank" class="crank" hidden>Marcha</button>
         <button data-a="buse" class="buse" hidden>Usar</button>
         <button data-a="horn" class="horn" hidden>Claxon</button>

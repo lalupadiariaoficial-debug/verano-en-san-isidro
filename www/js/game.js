@@ -16,6 +16,7 @@ import { Trailer, BED as TBED } from './trailer.js';
 import { Bus, BUS_OIL, BUS_COOL, BUS_TANK } from './bus.js';
 import { BusGame, BUS_SHOP } from './busgame.js';
 import { Jobs4, initFase4 } from './jobs4.js';
+import { Phone } from './phone.js';
 import { Touch } from './touch.js';
 import { NightLights } from './lights.js';
 import { Player } from './player.js';
@@ -515,6 +516,7 @@ export class Game {
       if (!this.started) return;
       if (e.code === 'KeyM') { this.toggleScreen('mapScr'); return; }
       if (e.code === 'Escape' || e.code === 'KeyP') { if (this.openScreen) this.closeScreens(); else this.pause(); return; }
+      if (e.code === 'KeyN' && this.openScreen === 'phoneScr') { this.closeScreens(); return; }
       if (this.openScreen || this.paused) return;
       if (map[e.code]) I[map[e.code]] = true;
       if (e.code === 'Space') { e.preventDefault(); if (this.riding) I.jump = true; else if (this.busMode === 'drive') { this.bus.handbrake = !this.bus.handbrake; this.audio.click(); } else if (this.driving) { this.truck.handbrake = !this.truck.handbrake; this.audio.click(); } else I.jump = true; }
@@ -586,7 +588,7 @@ export class Game {
   pause() { this.paused = true; $('pause').hidden = false; $('hud').classList.add('dim'); }
   resume() { this.paused = false; $('pause').hidden = true; $('hud').classList.remove('dim'); this.clock.getDelta(); }
   toggleScreen(id) { if (this.openScreen === id) this.closeScreens(); else { this.closeScreens(); this.openScreen = id; $(id).hidden = false; if (id === 'notes') this.renderNotes(); if (id === 'mapScr') this.drawMap(); document.exitPointerLock?.(); } }
-  closeScreens() { for (const id of ['notes', 'mapScr', 'modal']) $(id).hidden = true; this.openScreen = null; for (const k in this.input) this.input[k] = false; this.clock.getDelta(); if (this.started && !this.paused) this.lock(); }
+  closeScreens() { for (const id of ['notes', 'mapScr', 'modal', 'phoneScr']) $(id).hidden = true; this.openScreen = null; this.phoneApp = null; for (const k in this.input) this.input[k] = false; this.clock.getDelta(); if (this.started && !this.paused) this.lock(); }
 
   modal(title, html, buttons) {
     this.closeScreens();
@@ -1099,7 +1101,7 @@ export class Game {
       case 'towcar': this.towHook(); return;
       case 'shower': if (st.held) { this.toast('Suelta lo que traes primero (G).'); return; } shower(this); return;
       case 'toilet': toilet(this); return;
-      case 'phone': this.openShop('refacciones', true); return;
+      case 'phone': this.openPhone(); return;
       case 'shop': this.openShop(hit.data.shop, false); return;
       case 'pump': this.openPump(hit.data.fuel || 'gas'); return;
       case 'bus': this.takeBus(hit.data.to); return;
@@ -1963,7 +1965,7 @@ export class Game {
       const bx = this.items.create('caja', { data: { contents: o.contents } });
       this.items.placeWorld(bx, s.x, s.y, s.z, s.ry);
       st.orders = st.orders.filter((q) => q !== o);
-      this.toast('Llegó tu pedido de refacciones: está en el porche de la casa.');
+      this.toast(`Llegó tu pedido${o.from ? ' de ' + o.from : ''}: está en una caja en el porche de la casa.`);
     }
     // needs effects
     const n = st.needs;
@@ -2195,6 +2197,7 @@ export class Game {
     $('clock').textContent = fmtTime(st.minutes);
     $('day').textContent = 'Día ' + this.day;
     $('money').textContent = fmtMoney(st.money);
+    this.phoneBadge();
     const n = st.needs;
     for (const k of ['hunger', 'thirst', 'energy', 'hygiene', 'health']) {
       const b = $('n_' + k);
@@ -2650,3 +2653,4 @@ export class Game {
 // el autobús: comprarlo, manejarlo, caminar adentro y los viajes con pasajeros
 Object.assign(Game.prototype, BusGame);
 Object.assign(Game.prototype, Jobs4);
+Object.assign(Game.prototype, Phone);
